@@ -1,0 +1,22 @@
+\chapter{Partial Differential Equations}
+\prerequisites{Multivariable calculus, Fourier modes, linear algebra, and Chapters 1--5.}
+\learninggoals{You should be able to classify model PDEs, impose boundary conditions, derive stability restrictions, build conservative discretizations, and verify convergence in space and time.}
+\section{Model equations}
+Diffusion smooths, advection transports, and waves propagate information along characteristics. The dimensionless groups and boundary conditions often reveal more than the raw coefficients.
+The heat equation has a parabolic smoothing scale $\ell\sim\sqrt{\kappa t}$, while advection has a characteristic speed and the wave equation has finite propagation speed. Initial and boundary data must be compatible at their intersections. Dirichlet, Neumann, and Robin conditions represent different physical controls and should not be interchanged merely because one is easier to code.
+\section{Finite differences}
+The heat equation $u_t=\kappa u_{xx}$ gives the explicit stability restriction $\kappa\Delta t/h^2\leq 1/2$ in one dimension. Implicit schemes remove this restriction at the cost of a linear solve.
+Centered differences give $u_{xx}(x_i)=[u_{i+1}-2u_i+u_{i-1}]/h^2+O(h^2)$. Forward Euler plus this stencil is conditionally stable; backward Euler is unconditionally stable for diffusion but numerically dissipative; Crank--Nicolson is second order in time but can ring for discontinuous data. Stability is not accuracy: a stable solution can still be poorly resolved.
+\section{Advection and characteristics}
+Centered differences for $u_t+a u_x=0$ are dispersive and can produce oscillations. Upwind differencing adds numerical diffusion and is robust when the Courant number $|a|\Delta t/h$ is at most one. Higher-resolution finite-volume fluxes use slope reconstruction and limiters to retain sharp features without creating new extrema. Always inspect the numerical propagation speed as well as the norm of the solution.
+\section{Conservation}
+Finite-volume thinking is useful even on a finite-difference grid: flux leaving one cell must enter its neighbor. This is the foundation for robust transport and fluid solvers.
+Integrating a conservation law over a cell gives $\bar u_i^{n+1}=\bar u_i^n-(\Delta t/h)(F_{i+1/2}-F_{i-1/2})$. Internal fluxes cancel in a global sum, leaving only boundary fluxes. This identity is a powerful regression test for diffusion, advection, and reaction systems.
+\project{Implement diffusion with explicit and implicit time stepping and verify the measured order of convergence.}
+\section{Classification and multidimensional operators}
+Finite-difference consistency and stability are developed further in \cite{leveque2007}.
+The principal part classifies a second-order PDE as elliptic, parabolic, or hyperbolic. Elliptic problems communicate boundary information globally, parabolic problems smooth in time, and hyperbolic problems propagate along characteristics. In two dimensions, derive the five-point Laplacian and directional CFL restriction. Manufactured solutions test boundary implementation, while the method of lines reduces a spatial discretization to Chapter 5 ODE solvers. Finite elements and spectral methods are important alternatives when geometry or smoothness makes finite differences inefficient.
+\lstinputlisting{code/cpp23/diffusion.cpp}
+\chaptersummary{PDE type determines information flow and numerical difficulty. Derive schemes from fluxes, respect boundary conditions, separate stability from accuracy, and test conservation and propagation speed.}
+\studentguide{fields and waves}{PDEs explain how information moves through space, so they connect local updates to visible physical structure.}{An attractive field plot can hide a violated boundary condition or an unstable high-frequency mode. Check fluxes and refinement first.}{Why does changing the boundary condition change the entire solution?}
+\chapterlaboratory{field evolution}{grid values and boundary fluxes}{finite-volume update}{conservation and norm error}

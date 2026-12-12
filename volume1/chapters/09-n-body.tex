@@ -1,0 +1,22 @@
+\chapter{Gravitational N-Body Simulation}
+\prerequisites{Chapters 2, 3, 5, and 8; basic data structures and complexity analysis.}
+\learninggoals{You should be able to implement a direct reference force, construct a Barnes--Hut tree, quantify multipole error, and balance softening, timestep, and force accuracy.}
+\section{Direct summation}
+The naive acceleration calculation costs $O(N^2)$, but tiled structure-of-arrays kernels are highly effective for small and medium systems. This implementation is the correctness reference.
+The direct kernel should be simple enough to audit: loop over source particles, skip self-interaction, accumulate acceleration, and apply the same softening convention used by the energy calculation. A symmetric pair loop improves momentum conservation but complicates parallel reductions. Benchmark memory traffic and arithmetic separately; for moderate $N$, data layout can matter more than asymptotic notation.
+\section{Barnes--Hut}
+An octree groups distant particles and replaces their individual forces with multipole approximations. The opening angle controls the tradeoff between force error and runtime, giving approximately $O(N\log N)$ work for well-behaved distributions.
+For a node of size $s$ at distance $d$, accept its monopole when $s/d<\theta$; otherwise descend to its children. Near the acceptance boundary, errors are not uniform, so compare force vectors particle by particle against direct summation. Higher multipoles improve accuracy but increase bookkeeping and can be less useful than a smaller opening angle.
+\section{Time integration and softening}
+A tree approximation controls force error, while the timestep controls integration error. These should be varied independently. Plummer softening replaces $r^{-3}$ by $(r^2+\varepsilon^2)^{-3/2}$ and suppresses unresolved close encounters, but it also changes the central density and short-scale dynamics. Choose $\varepsilon$ from a resolution argument and report it with $N$.
+\section{Applications}
+Solar-system integrations test precision and conservation. Collisionless star clusters and dark-matter halos test softening, statistical structure, and scaling.
+For a collisionless system, monitor virial ratio $2K/|U|$, density profiles, angular momentum, and relaxation indicators. A speedup is useful only if the observables agree within a stated tolerance. Keep a small direct-solver run as a permanent regression test for every treecode change.
+\exercise{Measure treecode force error against the direct solver as the opening angle changes.}
+\section{Tree construction and error control}
+An octree stores total mass, center of mass, size, and optionally multipole moments in each node. Inserting a particle recursively subdivides a cell until a leaf criterion is met; coincident particles require a minimum cell size or bucket leaf. The opening condition $s/d<\theta$ is an accuracy policy, not a theorem: force errors must be measured against direct summation. Repeat timestep studies after changing $\theta$, because force and integration error interact.
+The listing is the direct $O(N^2)$ reference implementation. A Barnes--Hut tree should be added as a second implementation and compared against this baseline.
+\lstinputlisting{code/cpp23/nbody.cpp}
+\chaptersummary{Direct summation is the correctness baseline. Hierarchical grouping reduces work but introduces controllable approximation error; integration, softening, and sampling errors must be measured separately.}
+\studentguide{many-body computation}{The central lesson is algorithmic scale: the physics is pairwise, but the implementation must avoid repeating unnecessary work.}{Never compare runtimes without comparing force error and observables against the direct reference.}{When is an approximation faster without changing the science?}
+\chapterlaboratory{hierarchical gravity}{particle positions and masses}{Barnes--Hut evaluation}{force approximation error}

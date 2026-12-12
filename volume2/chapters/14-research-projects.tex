@@ -1,0 +1,202 @@
+\chapter{Research-Scale Computational Projects}\label{ch:projects}
+\furtherreading{Use Chapters~\ref{ch:verification} and~\ref{ch:uq} for the evidence and uncertainty framework behind these protocols.}
+\learninggoals{Turn a physical question into a falsifiable computational study, plan computational resources, quantify uncertainty and numerical error, and communicate a result with enough evidence for critical review.}
+\prerequisites{At least one application chapter, verification principles, uncertainty quantification, and basic project planning.}
+\pitfalls{Starting from a preferred algorithm, changing the analysis after seeing results, and making claims broader than the tested parameter regime.}
+
+\section{From question to protocol}
+A research project begins with an observable and a competing prediction, not with a preferred algorithm. Write the physical assumptions, governing equations, parameter ranges, boundary and initial conditions, and a definition of success before optimizing code. Make a minimal model that can run in minutes and a high-fidelity model only when the minimal model has passed verification.
+
+Every project protocol should specify: the control and varied parameters; primary and secondary observables; resolution and timestep studies; random seeds or ensemble design; acceptance criteria; computational budget; and a stopping rule. Pre-registering these choices in a short text file reduces selective reporting.
+
+\section{Four project pathways}
+\begin{enumerate}[leftmargin=*]
+ \item \textbf{PIC instability:} map two-stream growth rates, compare with the dispersion relation, and separate particle noise from physical growth.
+ \item \textbf{Gravity algorithms:} compare direct, tree, and particle--mesh forces for a collapsing or cosmological system at matched error.
+ \item \textbf{Inverse source recovery:} reconstruct a source from noisy data, compare regularizers or priors, and test on held-out observations.
+ \item \textbf{Uncertain wave propagation:} propagate material and geometry uncertainty to transmission, build a surrogate, and check rare-event predictions with full solves.
+\end{enumerate}
+
+Each pathway must include a deliberately adversarial case: under-resolution, wrong noise model, clustered particles, a nearly unidentifiable source, or a tail probability outside the surrogate's training range. The purpose is to discover where the conclusion fails.
+
+\section{Analysis and communication}
+Separate exploratory figures from figures supporting the final claim. Put units and parameter values in captions. Show raw samples or residuals, not only fitted curves. Use uncertainty bands that include the relevant source of variation and state whether they are confidence, credible, or prediction intervals. A negative result is valuable when the protocol could have detected the proposed effect.
+
+\section{Worked project template}
+Write the final report in this order: one-paragraph question and falsifiable hypothesis; governing model and assumptions; numerical method and resolution; verification evidence; experimental design and uncertainty; primary result; adversarial or negative control; limitations; and reproducibility instructions. A reader should be able to locate the exact parameter file and regenerate the primary figure without editing source code.
+
+\section{Project management}
+Break a project into milestones that each produce evidence: a model note, a reference implementation, a verification report, a pilot run, a frozen analysis script, and a final computational experiment. Track decisions in a changelog. Record abandoned approaches and failed tests; they are part of the reasoning and prevent repeated work.
+
+\section{Resource estimation}
+Estimate memory before requesting compute time. A particle run with $N$ particles and $q$ double-precision arrays needs approximately $8qN$ bytes before tree nodes, buffers, and diagnostics. A three-dimensional mesh with $n^3$ cells needs $8n^3$ bytes per scalar field. Estimate I/O volume from snapshot count and field size. A calculation that fits in memory but cannot write its output within the allocation is not feasible.
+If one run costs $t_{\rm run}$ hours and the design requires $N_s$ seeds, $N_r$ resolutions, and $N_v$ validation cases, a first budget is
+\begin{equation}
+ T_{\rm total}\approx t_{\rm run}N_sN_rN_v(1+f_{\rm failed})+T_{\rm analysis},
+\end{equation}
+where $f_{\rm failed}$ is the planned fraction of reruns and failed jobs. Reporting this estimate makes under-budget studies visible before production begins.
+
+\section{Uncertainty and decision criteria}
+Predefine the primary observable and the smallest effect considered scientifically meaningful. If two methods differ by less than the combined numerical and statistical uncertainty, report them as indistinguishable. Use a negative control to establish the false-positive rate. For parameter sweeps, distinguish interpolation between sampled points from evidence across the entire range.
+
+\section{Project specifications}
+\textbf{PIC:} test whether two-stream growth follows the warm dispersion relation. Controls are particles per cell, grid spacing, timestep, mode number, and seed. Evidence includes complex-root calculations, convergence tables, independent seeds, and nonlinear saturation diagnostics.
+
+\textbf{Gravity:} test whether a treecode reproduces density and virial evolution at lower cost than direct summation for a specified force-error percentile. Compare forces before trajectories and match cost as well as resolution.
+
+\textbf{Inverse problem:} test whether a sensor placement identifies a source feature at a stated spatial scale. Use singular-value analysis, synthetic recovery, held-out prediction, and posterior or bootstrap uncertainty.
+
+\textbf{UQ:} test whether a low-dimensional surrogate predicts a chosen tail probability within tolerance. Validate with independent full-model solves and adversarial out-of-range inputs.
+
+\section{Writing the final report}
+A strong report lets a skeptical reader reproduce the central figure and challenge the conclusion. Include a table of claims and evidence, an explicit limitations section, and a computational appendix with commands. Keep exploratory notebooks separate from the frozen analysis used for final numbers. State what would change your conclusion in a future experiment.
+
+\begin{lstlisting}[language=bash,caption={A minimal reproducibility protocol}]
+./configure --release
+./build/test_small
+./build/run_experiment --config inputs/reference.toml --seed 1729
+python analysis/make_primary_figure.py outputs/reference
+\end{lstlisting}
+
+\exercise{Estimate memory, runtime, and output volume for one proposed project before choosing its resolution.}
+\exercise{Write a claim--evidence table with at least five claims for a PIC or gravity project.}
+\exercise{Design an adversarial test that your preferred method is likely to fail.}
+\exercise{Draft a limitations section that distinguishes missing physics from numerical under-resolution.}
+
+\section{From hypothesis to parameter space}
+Parameter sweeps should be designed rather than accumulated. Identify dimensionless groups, locate regime boundaries, and choose a space-filling design for exploratory coverage. Refine near a transition only after confirming that the transition is not a discretization artifact. Keep a separate validation set outside the design used to choose the final model or algorithm.
+
+\section{Ablation and controls}
+An ablation removes one mechanism while holding other choices fixed. For a solver, remove a physical term, an optimization, or a correction and predict the observable response before running. A negative control should be constructed so the analysis has a known null result. Controls are especially important in inverse and Bayesian studies where flexible models can produce visually convincing but spurious effects.
+
+\section{Computational budgets}
+Estimate the number of runs, cost per run, storage, and analysis time before committing to a method. Use a pilot to measure variability and runtime. If the budget is insufficient, reduce the model dimension or use a surrogate, but preserve a small number of full-model validation runs. Never use a cheap approximate model without measuring its error in the decision-relevant output.
+
+\section{Collaborative reproducibility}
+Use machine-readable configuration files, version-controlled analysis scripts, and continuous integration for small tests. Separate raw, intermediate, and derived data. Assign a unique identifier to each simulation. A project log should record who changed parameters, why, and which conclusions may be affected.
+
+\section{Uncertainty in conclusions}
+The final uncertainty combines numerical error, stochastic variation, parameter uncertainty, and model discrepancy. If a result changes under a plausible modelling choice, report that sensitivity rather than selecting the most favorable choice. The language of the conclusion should match the evidence: “consistent with” is different from “demonstrates.”
+
+\section{Peer-review checklist}
+Before release, ask whether the hypothesis is falsifiable, whether the observable is defined independently of the result, whether the code has a reference test, whether the resolution study reaches a plateau, whether random seeds and priors are justified, whether the analysis includes a negative control, and whether another person can reproduce the central figure from a clean checkout.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{lll}
+\toprule
+Project stage & Deliverable & Decision\\
+\midrule
+Question & hypothesis and observable & worth testing?\\
+Pilot & feasibility and scales & model adequate?\\
+Verification & convergence evidence & numerically trustworthy?\\
+Experiment & frozen protocol & data sufficient?\\
+Analysis & uncertainty and controls & claim supported?\\
+Release & archive and commands & reproducible?\\
+\bottomrule
+\end{tabular}
+\caption{A research-scale computational workflow.}
+\end{table}
+
+\exercise{Create a space-filling design for a four-parameter project and justify the resolution near each regime boundary.}
+\exercise{Write an ablation and a negative control for one of the four suggested pathways.}
+\exercise{Estimate a computational budget including failed runs and validation repeats.}
+\exercise{Review a hypothetical paper using the peer-review checklist and list the three most serious missing pieces.}
+\project{Complete a mini-paper from hypothesis to reproducible release. Include a claim--evidence table, an adversarial test, uncertainty decomposition, and a precise statement of what remains unknown.}
+
+\section{Worked project 1: PIC instability}
+Write the hypothesis in dimensionless form, derive the analytic dispersion relation, define the linear fitting window before running the final simulations, and choose a resolution matrix. The minimum result includes a root calculation, seeded and unseeded runs, fit-window uncertainty, seed uncertainty, and a nonlinear phase-space diagnostic. The conclusion must state the parameter range over which the simulation supports the hypothesis.
+
+\section{Worked project 2: gravity algorithms}
+Start with a direct force oracle on a frozen snapshot. Calibrate tree parameters to a force-error percentile, then compare trajectories only after the force comparison passes. Use a two-body test, an equilibrium system, and a cold collapse. Match accuracy and report cost, memory, and observable differences. A speedup at uncontrolled error is not a scientific comparison.
+
+\section{Worked project 3: inverse source}
+Create synthetic data with a known source, noise covariance, and sensor design. Examine singular vectors before reconstruction. Select regularization using a protocol that does not inspect the held-out data. Report reconstructions over a range of regularization and a posterior or bootstrap uncertainty. Include a source component in the near-null space as a negative control.
+
+\section{Worked project 4: uncertain wave}
+Choose uncertain material and geometry inputs, define a transmission or reflection decision, and estimate it with Monte Carlo. Fit a surrogate only after a pilot identifies regularity. Validate tails with full simulations and compare sensitivity rankings for multiple outputs. Archive the training and validation designs separately.
+
+\section{Project timeline}
+Week 1: formulate model and dimensionless groups. Week 2: build reference implementation. Week 3: exact and limiting tests. Week 4: pilot and resource estimate. Week 5: freeze analysis protocol. Weeks 6--7: production experiments and validation. Week 8: uncertainty, figures, report, and reproduction. The timescale is illustrative; the principle is that verification precedes expensive production runs.
+
+\section{Review questions}
+Before release, ask: Could a different model explain the same result? Is the primary observable sensitive to the unresolved scale? Are the uncertainty intervals calibrated? Does the negative control behave as expected? Can a reader rerun the primary figure without editing code? What measurement or simulation would most reduce the remaining uncertainty?
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{llll}
+\toprule
+Project & Primary claim & Negative control & Core evidence\\
+\midrule
+PIC & growth rate & no seed/noise & roots/convergence\\
+Gravity & matched-cost accuracy & clustered cloud & force/profile\\
+Inverse & feature identified & null-space source & SVD/prediction\\
+UQ & tail prediction & out-of-range input & full validation\\
+\bottomrule
+\end{tabular}
+\caption{Project pathways and falsification tests.}
+\end{table}
+
+\exercise{Write a one-page protocol for one pathway before choosing software or hardware.}
+\exercise{Estimate the minimum pilot runs needed to measure output variance.}
+\exercise{Design a negative control that would expose analyst degrees of freedom.}
+\exercise{Draft the final limitations paragraph before running the production experiment.}
+\project{Complete one eight-week-style mini-project and submit protocol, code, verification, raw data, analysis, report, and reproduction command.}
+
+\section{Interpreting the evidence}
+\paragraph{Hypotheses.} A useful hypothesis names an observable, a comparison, and a regime. “The method is accurate” is not falsifiable until accuracy, reference, tolerance, and parameter range are specified. Express the hypothesis before running exploratory sweeps.
+
+\paragraph{Pilots.} A pilot determines scale, runtime, variability, and failure modes. It should be small but representative. Use it to improve the protocol, then freeze the final analysis before production. Do not use pilot results as final evidence without marking them exploratory.
+
+\paragraph{Controls.} A negative control tests the analysis pipeline under a condition where the proposed effect is absent. An ablation tests a modelling or numerical component. Both should have predicted outcomes and acceptance criteria. Controls are most valuable when they could plausibly fail.
+
+\paragraph{Budgets.} Include failed runs, validation repeats, storage, and analysis time. If the full design is too expensive, reduce model dimension or use a surrogate while preserving full-model checks. A budget estimate should be revised after the pilot and archived with the decision.
+
+\paragraph{Uncertainty.} Numerical convergence, seed variation, parameter uncertainty, and model discrepancy answer different questions. Label each in figures and tables. A conclusion that is stable only under one prior, resolution, or sensor layout should be stated conditionally.
+
+\paragraph{Reports.} The final report should be executable from a clean checkout and readable without the code. Figures need units, parameter values, uncertainty definitions, and captions that state the analysis window. Archive the exact input used to generate each primary figure.
+
+\paragraph{Extension.} Treat a peer review as another computational experiment: ask a skeptical reader to reproduce a figure, perturb a key assumption, and identify a failure regime. Record responses and update the limitations section rather than hiding the criticism.
+
+\exercise{Rewrite a vague computational claim into a falsifiable hypothesis with an observable and tolerance.}
+\exercise{Design a pilot that measures runtime, variance, and one likely failure mode.}
+\exercise{Specify a negative control and an ablation for the same project.}
+\exercise{Create a final-report figure caption containing units, uncertainty, and analysis window.}
+
+\section{Extended study notes}
+The research project is complete only when the claim, evidence, and limitations are all archived. A code release without raw inputs cannot reproduce a figure; raw inputs without analysis cannot test the claim; analysis without a frozen configuration cannot establish which parameters were used.
+
+Use a project manifest that lists every primary output and its generating command. Include checksums for large files and a machine-readable parameter table. Make the smallest reproducible example run in minutes, even if the full production campaign requires a cluster.
+
+A useful final discussion distinguishes uncertainty that can be reduced by more computation from uncertainty that requires new data or better physics. This distinction turns a limitations section into a research agenda. State which next experiment would change the conclusion most efficiently.
+
+Peer review should be treated as an adversarial validation stage. Ask another reader to perturb the resolution, seed, prior, or sensor design and inspect whether the claimed effect persists. If it does not, revise the claim rather than selecting the favorable run.
+
+\section{Final checklist}
+Before calling a project complete, verify the equations and limiting cases; demonstrate resolution and solver convergence; compare with an independent implementation or benchmark; quantify statistical uncertainty; test sensitivity to modelling choices; record performance and resource use; archive code, data, environment, and seeds; and write a limitations paragraph naming unresolved scales and unsupported extrapolations.
+
+\exercise{Write a one-page protocol for one pathway. A reader should be able to identify the falsifiable hypothesis, primary observable, minimum resolution, and evidence that would change your mind.}
+\exercise{Design an ablation study that removes one physical effect and one numerical optimization. Predict which observables should change before running it.}
+\project{Complete one pathway as a mini-paper: abstract, model, numerical method, verification, results, uncertainty, limitations, and reproducibility instructions. Include a negative-control experiment.}
+
+\section{Graduate review}
+Turn a physical question into a falsifiable protocol with controls, resource estimates, uncertainty, an adversarial test, and a reproducible release. Explain how a negative result can be scientifically strong when the design had enough power to detect the proposed effect.
+
+\section{Design exercise}
+Write a project protocol that a new graduate student could execute without verbal instructions. Include the model, dimensionless parameters, reference implementation, minimum resolution, pilot, production design, controls, stopping rule, storage estimate, primary command, and limitations. The protocol is complete only when another reader can identify what result would falsify the hypothesis.
+
+\section{Decision notebook}
+Before production, write the exact command that will generate the primary result and freeze its configuration. After production, do not silently edit analysis parameters to improve a figure. If exploratory changes are necessary, record them and rerun the frozen analysis separately.
+
+Use a final audit that checks source revision, compiler, dependency versions, input files, seeds, raw outputs, analysis scripts, units, uncertainty definitions, and the limitations statement. A project is ready for handoff only when another person can identify the primary claim and reproduce its evidence without asking the original author which file was used.
+
+\exercise{Write a frozen-analysis command and metadata manifest for one project pathway.}
+\exercise{Design a handoff test for a collaborator unfamiliar with the code.}
+
+\section{Chapter synthesis worksheet}
+Complete a one-page project manifest containing hypothesis, observable, model, control, resolution, uncertainty, budget, primary command, archive location, and stopping rule. Add one negative control and one adversarial test. A project is not complete when the plot looks convincing; it is complete when the conclusion survives the planned challenges.
+
+The final report should state what the computation establishes, what it only suggests, and what measurement or simulation would most efficiently reduce the remaining uncertainty.
+
+\section{Advanced extension: research decision tree}
+If the pilot fails a limiting-case test, return to implementation. If it passes but the resolution study has no asymptotic regime, reduce the physical claim or refine the model. If the model passes numerical tests but the validation residual is structured, revise the physics or noise model. If the claim is stable but computational cost is excessive, optimize only after freezing the reference result.

@@ -1,0 +1,23 @@
+\chapter{Molecular Dynamics and Statistical Mechanics}
+\prerequisites{Classical mechanics, probability, thermodynamics, periodic geometry, and Chapters 2 and 5.}
+\learninggoals{You should be able to derive forces from potentials, implement neighbor lists and periodic boundaries, distinguish ensembles, and estimate equilibrium and transport observables with correlated uncertainty.}
+\section{Particles and potentials}
+For a Lennard--Jones system, $V(r)=4\epsilon[(\sigma/r)^{12}-(\sigma/r)^6]$. The force is the negative gradient and must be evaluated consistently with the potential used for energy diagnostics.
+The minimum occurs at $r=2^{1/6}\sigma$, and the potential tends rapidly to zero at large separation. A cutoff reduces work, but truncating the potential or force introduces a discontinuity. Shift the potential, shift the force, or apply a tail correction and document which choice is used. Reduced units set $\sigma=\epsilon=m=1$, leaving temperature and density dimensionless.
+\section{Efficient neighborhoods}
+Cell-linked lists and Verlet neighbor lists reduce force evaluation from all pairs to nearby pairs. Periodic boundaries model bulk matter; thermostats control temperature but alter the dynamics and must be documented.
+Build cells with width at least the cutoff and search the neighboring cells. A Verlet skin avoids rebuilding the list every step; rebuild when the largest particle displacement exceeds half the skin. Minimum-image periodic distances are essential for both forces and pair statistics. Check that Newton's third law and the virial are unchanged by the neighbor-list implementation.
+\section{Ensembles and equilibration}
+Velocity rescaling, Langevin, and Nosé--Hoover thermostats sample different dynamics and ensembles. Equilibrate before measuring, and use a thermostat only where the scientific question permits it. A production run should state the ensemble, timestep, cutoff, density, temperature, equilibration length, and independent-replica strategy.
+\section{Measurements}
+Compute radial distribution functions, mean-square displacement, diffusion coefficients, and autocorrelation-based transport estimates.
+The radial distribution function counts neighbors in spherical shells and is normalized by the ideal-gas shell volume. At long times, the mean-square displacement in three dimensions satisfies $\langle|r(t)-r(0)|^2\rangle\sim6Dt$. Fit only the diffusive regime: ballistic motion at short times and finite-box saturation at long times bias the estimate.
+\project{Measure the liquid-to-solid transition of a small Lennard--Jones system and report finite-size effects.}
+\section{Ensembles, pressure, and phase behavior}
+The statistical-mechanical interpretation of these estimators follows \cite{allen1987}.
+The microcanonical ensemble fixes energy, the canonical ensemble fixes temperature through a heat bath, and the isothermal--isobaric ensemble also allows volume fluctuations. The virial gives pressure from kinetic and configurational contributions, but a cutoff requires a consistent tail correction. Thermostat dynamics should be tested against the intended distribution, not only a target average temperature. Phase identification can use energy, density, radial order, structure factors, and hysteresis under heating and cooling.
+The listing is a small velocity-Verlet pair-interaction test. It omits periodic boundaries and thermostats so force and energy behavior can be tested first.
+\lstinputlisting{code/cpp23/lennard_jones.cpp}
+\chaptersummary{Molecular dynamics is deterministic microscopic mechanics used to estimate statistical observables. Potentials, cutoffs, thermostats, equilibration, finite size, and correlated sampling all affect the result.}
+\studentguide{microscopic motion and macroscopic matter}{Molecular dynamics shows how thermodynamic behavior emerges from many simple particle updates.}{Measuring before equilibration or treating correlated samples as independent produces overconfident conclusions.}{How can deterministic trajectories produce temperature and diffusion?}
+\chapterlaboratory{statistical mechanics}{particle positions and velocities}{neighbor-list molecular dynamics}{temperature and transport}

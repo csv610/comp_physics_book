@@ -1,0 +1,226 @@
+\chapter{Particle-in-Cell Plasma Simulation}\label{ch:pic}
+\furtherreading{The particle--mesh formulation follows \cite{birdsall2004,hockney1988}.}
+\learninggoals{Understand the kinetic-to-mesh coupling in PIC, implement a stable electrostatic timestep, and diagnose noise, heating, charge conservation, and unresolved plasma scales.}
+\prerequisites{Classical mechanics, electrostatics, probability, and Fourier methods.}
+\pitfalls{Changing particles, grid, and timestep simultaneously; interpreting particle noise as physics; and forgetting the periodic Poisson neutrality constraint.}
+
+\section{Kinetic model}
+The collisionless distribution function obeys the Vlasov equation,
+\begin{equation}
+ \partial_tf_s+\mathbf v\cdot\nabla_xf_s+\frac{q_s}{m_s}(\mathbf E+\mathbf v\times\mathbf B)\cdot\nabla_vf_s=0,
+\end{equation}
+coupled to Maxwell's equations. PIC approximates $f_s$ by macroparticles with positions $\mathbf x_p$, velocities $\mathbf v_p$, and weights $w_p$. Particles carry phase-space information; the mesh supplies an efficient field solve.
+
+\section{An electrostatic timestep}
+The basic cycle is: deposit charge $\rho_i=\sum_pw_pq_pS(\mathbf x_i-\mathbf x_p)$; solve $\nabla^2\phi=-\rho/\epsilon_0$; compute $\mathbf E=-\nabla\phi$; interpolate $\mathbf E(\mathbf x_p)=\sum_i\mathbf E_iS(\mathbf x_i-\mathbf x_p)$; and push $\mathbf v_p^{n+1/2}=\mathbf v_p^{n-1/2}+(q_p/m_p)\mathbf E^n\Delta t$, $\mathbf x_p^{n+1}=\mathbf x_p^n+\mathbf v_p^{n+1/2}\Delta t$. Linear or quadratic shape functions reduce grid heating relative to nearest-grid-point coupling.
+
+The same shape function must be used for deposition and interpolation when energy behavior matters. In a periodic domain the total deposited charge must be compatible with the zero Fourier mode; subtract the mean charge only when a neutralizing background is part of the model.
+
+\section{Resolution and noise}
+Important scales are the Debye length $\lambda_D=\sqrt{\epsilon_0k_BT/(nq^2)}$, plasma period $2\pi/\omega_p$ with $\omega_p^2=nq^2/(m\epsilon_0)$, and the particle spacing. Typically use $\Delta x\lesssim\lambda_D$ and $\omega_p\Delta t\lesssim 0.2$ for an explicit electrostatic code. These are practical guidelines, not universal theorems: a reduced model may deliberately violate them, but must then quantify the altered physics.
+
+Finite particle number produces force noise with approximate relative amplitude $N_{\rm cell}^{-1/2}$. Quiet starts, higher-order shapes, and controlled filtering reduce noise, but filtering also removes physical modes. Track total energy, momentum, charge, and the particle distribution rather than relying on a single field image.
+
+\algorithm{Initialize particles from the intended distribution; deposit with a normalized shape; solve the field with boundary conditions matching particle motion; interpolate using the same shape; push with a symplectic or centered integrator; apply particle boundaries; record conservation and scale diagnostics.}
+
+\section{Debye shielding as a benchmark}
+A small test charge in a Maxwellian plasma is screened over $\lambda_D$. In the linear limit the potential is approximately $\phi(r)\propto e^{-r/\lambda_D}/r$. A simulation should vary grid spacing, particles per cell, and timestep independently. Grid refinement tests bias; particle refinement tests statistical noise; timestep refinement tests temporal error.
+\section{Worked example: cold plasma oscillation}
+Displace all electrons by a small amount relative to fixed ions in a periodic one-dimensional domain. The displacement creates a restoring field and the center-of-mass displacement obeys $\ddot x+\omega_p^2x=0$. The numerical period should approach $2\pi/\omega_p$ as $\omega_p\Delta t\to0$. Plot kinetic and field energy separately: leapfrog exchanges them, while their sum should remain nearly constant in the linear regime.
+
+The particle shape affects both noise and the effective grid force. Compare nearest-grid-point and linear weighting at equal particle number, and inspect the high-wavenumber spectrum. If filtering is introduced, measure its effect on the physical mode rather than using it to conceal an unresolved Debye length.
+
+Strict charge conservation in electromagnetic PIC is a discrete continuity equation, not merely normalized weights. Electrostatic codes can enforce Gauss' law through a Poisson solve each step; electromagnetic codes need a deposition scheme consistent with particle motion or a correction procedure. State which property the implementation guarantees.
+
+\section{From Vlasov dynamics to macroparticles}
+The Vlasov equation conserves phase-space density along characteristics. A particle approximation replaces the distribution by
+\begin{equation}
+f_s(\mathbf x,\mathbf v,t)\approx\sum_p w_pS_x(\mathbf x-\mathbf x_p)
+S_v(\mathbf v-\mathbf v_p).
+\end{equation}
+The weight $w_p$ is a physical particle count, so a macroparticle may represent many real particles. The mesh spacing should resolve field variation, while the particle count controls sampling variance. These are independent resources: doubling particles does not repair an under-resolved Poisson operator.
+
+\subsection{Leapfrog and Boris push}
+For electrostatic motion, centered velocity and position updates are second-order and symplectic in a fixed electric field. For electromagnetic motion, the Boris algorithm separates electric acceleration, magnetic rotation, and electric acceleration again. The magnetic rotation preserves speed when $\mathbf E=0$, a valuable unit test. Compare the measured gyrofrequency with $\Omega_c=|q|B/m$ and verify that the radius approaches $mv_\perp/(|q|B)$.
+
+\section{Weighting and aliasing}
+Nearest-grid-point weighting is discontinuous as a particle crosses a cell boundary and has strong high-wavenumber noise. Linear weighting is continuous and has a triangular Fourier window. Quadratic and cubic splines suppress aliasing further but spread work over more cells. Use the same shape for deposition and interpolation to maintain a compatible discrete coupling. Plot the shape's Fourier transform when explaining a filtering choice.
+
+\section{Poisson solvers and periodic domains}
+For a periodic one-dimensional domain, the discrete Fourier Poisson solve is
+\begin{equation}
+\widehat\phi_k=\frac{\widehat\rho_k}{\epsilon_0\widetilde{k}^2},\qquad k\ne0,
+\quad \widetilde{k}=\frac{2}{h}\sin(kh/2).
+\end{equation}
+The zero mode is set by neutrality and does not determine an electric field. A finite-difference solve and an FFT solve should agree to the accuracy of their respective symbols. This comparison is an excellent test of normalization, Fourier conventions, and periodic indexing.
+
+\section{Heating and conservation}
+Numerical heating appears as secular growth in particle kinetic energy, often accompanied by grid-scale electric fluctuations. Diagnose it by changing one factor at a time: timestep, grid spacing, particle shape, and particles per cell. A field filter can reduce heating but can also damp a physical instability. Report total energy and the spectrum before and after filtering. Momentum conservation depends on symmetry of pairwise coupling and boundary treatment; it should not be assumed from energy behavior.
+
+\section{Debye shielding experiment}
+Place a fixed test charge or a small charged cloud at the center of a periodic or conducting domain and initialize a neutral Maxwellian background. Use a perturbation small enough for linear screening. Fit the radial or one-dimensional potential over a range that excludes the source cell and boundary. Compare the fitted screening length with $\lambda_D$. Repeat for $N_p=16,64,256$ particles per cell and at least three grid spacings. The mean result tests bias; the variance across seeds tests particle noise.
+
+\begin{lstlisting}[language=C++,caption={Electrostatic PIC cycle}]
+deposit_charge(rho, particles, shape);
+solve_poisson(phi, rho, boundary);
+differentiate(E, phi);
+interpolate_field(particle_E, E, particles, shape);
+for (Particle& p : particles) {
+    p.v += (p.q / p.m) * particle_E[p.id] * dt;
+    p.x += p.v * dt;
+    apply_particle_boundary(p);
+}
+record_energy_charge_and_moments();
+\end{lstlisting}
+
+\exercise{Derive the cold plasma oscillation from both a fluid displacement and a discrete particle sheet model.}
+\exercise{Measure the noise spectrum for three particle shapes at fixed particles per cell.}
+\exercise{Implement a periodic FFT Poisson solver and compare its force with a finite-difference solver on a single Fourier mode.}
+\exercise{Explain why a neutralizing background changes the zero Fourier mode but not the nonzero-mode electric field.}
+
+\section{Velocity distributions}
+A Maxwellian in one velocity dimension is
+\begin{equation}
+f(v)=\frac{n}{\sqrt{2\pi}v_T}
+\exp\left[-\frac{(v-u)^2}{2v_T^2}\right].
+\end{equation}
+Sample it with a tested random-number generator and verify mean, variance, and tail probabilities. A quiet start pairs particles symmetrically in velocity and can reduce initial noise, but it also introduces correlations. Compare quiet and random starts using repeated seeds.
+
+\section{Time-step constraints}
+The plasma frequency constraint prevents unresolved oscillation, while a particle crossing constraint prevents a particle from traversing too many cells in one step. A practical condition is $\Delta t<\min(C_\omega/\omega_p,C_x\Delta x/v_{\max})$. If a distribution has a long tail, define $v_{\max}$ from a stated quantile and test sensitivity to the cutoff. Magnetic motion adds a gyrofrequency constraint and may require subcycling.
+
+\section{Energy-conserving alternatives}
+The standard interpolation/deposition cycle is simple but does not exactly conserve energy on an arbitrary mesh. Variational PIC derives both from a discrete action and can guarantee a discrete conservation law at greater implementation complexity. Energy-conserving and charge-conserving properties are distinct; state which one is designed into the scheme and which is monitored empirically.
+
+\section{Boundary conditions}
+Reflecting particle boundaries require a consistent field boundary. Absorbing particles remove charge from the domain and therefore require a corresponding source or open-field treatment. Inflow boundaries need distributions for incoming particles and a field condition compatible with the injected current. A periodic particle boundary with a nonperiodic Poisson solver is an inconsistent hybrid and should be caught by a boundary test.
+
+\section{Noise, filtering, and physical modes}
+The discrete particle noise spectrum depends on particle shape and mesh. A binomial filter multiplies Fourier modes by a known factor, which can be incorporated into an error budget. Apply filtering only after identifying the physical wavelength range. Compare growth, damping, and conservation with and without the filter. The phrase noise reduction is incomplete unless the altered transfer function is shown.
+
+\section{PIC verification ladder}
+Use a single particle in a uniform field, a cold plasma oscillator, Debye shielding, and a controlled two-stream mode. The first tests the mover; the second tests field-particle coupling; the third tests equilibrium response; and the fourth tests collective instability. At every level record energy, charge, momentum, and scale-resolution ratios.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{lll}
+\toprule
+Test & Controlled quantity & Main failure\\
+\midrule
+Uniform $E$ & acceleration & sign/units\\
+Uniform $B$ & gyroperiod & Boris rotation\\
+Cold oscillation & $\omega_p$ & coupling/time step\\
+Shielding & $\lambda_D$ & grid/noise\\
+Two stream & $\gamma(k)$ & aliasing/fit\\
+\bottomrule
+\end{tabular}
+\caption{A kinetic-simulation verification ladder.}
+\end{table}
+
+\exercise{Generate a Maxwellian and compare sample moments with analytic moments as particle number increases.}
+\exercise{Measure the fraction of particles crossing more than one cell per step and relate it to heating.}
+\exercise{Compare reflecting and absorbing boundaries for charge balance.}
+\exercise{Quantify the transfer function of a particle filter and identify which physical mode it begins to attenuate.}
+\project{Build a PIC laboratory notebook containing mover tests, distribution tests, shielding, and a controlled instability with a three-factor convergence study.}
+
+\section{Electromagnetic PIC}
+In electromagnetic PIC, particles move under $\mathbf E+\mathbf v\times\mathbf B$ while fields advance on a Yee grid. The complete cycle must preserve a compatible discrete continuity equation. Deposit charge and current using a method consistent with the particle path, advance Maxwell fields, and interpolate fields back. A Poisson correction can reduce Gauss-law error but may alter the field energy; measure both.
+
+\section{Collisions and Monte Carlo operators}
+Collisionless PIC omits binary encounters by design. A collisional model adds a stochastic operator that must reproduce the desired momentum and energy exchange in aggregate. Test the collision operator in a homogeneous box: velocity moments should relax toward the target distribution with a measurable rate, and pairwise conservation should be checked if promised.
+
+\section{Relativistic motion}
+At high energy, momentum rather than velocity is the natural variable, with $\mathbf p=\gamma m\mathbf v$. The relativistic Boris push rotates momentum in the magnetic field. Test invariants in a uniform magnetic field and compare the measured gyrofrequency and orbit radius at several Lorentz factors. A nonrelativistic diagnostic can look plausible while giving the wrong energy.
+
+\section{Parallel particle organization}
+Particle deposition requires many particles to update the same grid cells, creating race conditions. Use atomic updates, thread-private grids with reduction, spatial coloring, or sorted cell lists. The best choice depends on particles per cell and hardware. Interpolation is usually read-only on the grid and easier to parallelize. Measure deposition and field-solve fractions separately.
+
+\section{Scaling a PIC experiment}
+Strong scaling is limited by the mesh solve and deposition synchronization; weak scaling is often better when the number of particles and mesh cells grow together. Store diagnostics in reductions rather than writing every particle every step. Check that changing the number of threads does not change the growth rate beyond the stated numerical uncertainty.
+
+\exercise{Derive the relativistic energy and test a particle pusher in a uniform electric field.}
+\exercise{Compare two collision models using velocity moments and energy balance.}
+\exercise{Design a race-free parallel deposition strategy and estimate its memory cost.}
+\exercise{Perform a weak-scaling study with fixed particles per cell and report field-solve and particle-push time separately.}
+
+\exercise{Derive the plasma frequency by linearizing the cold electron-fluid equations against a fixed ion background. Compare the result with a single-particle oscillator update.}
+\exercise{Explain why a periodic Poisson solve cannot determine the spatially constant potential and how the charge-neutrality constraint resolves the issue.}
+\project{Perform a three-factor convergence study of shielding. Fit the screened tail, attach confidence intervals from repeated random seeds, and distinguish bias from variance.}
+
+\section{Worked problem 1: single-particle motion}
+With a uniform electric field, velocity is linear in time and position is quadratic. With a uniform magnetic field, speed is constant and the orbit is circular. Use these cases to test electric acceleration, magnetic rotation, units, and time centering. Combine parallel electric and perpendicular magnetic fields to test energy change and gyro-motion simultaneously.
+
+\section{Worked problem 2: cold plasma oscillation}
+Displace an initially cold electron sheet relative to fixed ions. The exact collective frequency is $\omega_p$. Measure the period from zero crossings and compute total energy over many cycles. Vary timestep while fixing particles and grid, then vary particles and grid separately. This isolates temporal error, sampling noise, and field discretization.
+
+\section{Worked problem 3: shielding}
+Use a small test charge and a Maxwellian background. Exclude the source cell from the exponential fit and state the fit interval in units of $\lambda_D$. Repeat with a conducting wall and a periodic neutralizing background. The boundary changes the Green function, so the infinite-domain formula is only a local reference.
+
+\section{Worked problem 4: two-stream instability}
+Seed one mode at a known amplitude and run until trapping. Fit the complex mode during the linear phase, compare with the cold or warm root, and plot phase space in the wave frame. Run an unseeded control to quantify noise-seeded growth. Controlled and spontaneous experiments answer different questions.
+
+\section{Worked problem 5: electromagnetic wave}
+Launch a small-amplitude electromagnetic wave in a uniform plasma and compare measured dispersion with the cold-plasma relation. Vary magnetic field to identify ordinary and extraordinary response if using a magnetized model. Check Gauss' law and total energy. This case couples the particle pusher, current deposition, and FDTD field solver.
+
+\section{Statistical design}
+Select particles per cell from an uncertainty target for the observable, not a universal rule. Repeat a small run over many seeds to estimate variance, then allocate particles or replicates according to cost. Common random numbers help compare algorithms because shared noise reduces the variance of their difference.
+
+\section{Boundary and load tests}
+Reflecting, absorbing, and periodic particle boundaries produce different charge and energy budgets. Run a uniform plasma with each boundary and verify that expected equilibrium is maintained or that injected/lost flux is recorded. For parallel tests, cluster particles to expose deposition contention and load imbalance.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{llll}
+\toprule
+Case & Target & Diagnostic & Control\\
+\midrule
+Single particle & trajectory & position/energy & timestep\\
+Cold plasma & $\omega_p$ & period/energy & particles/grid\\
+Shielding & $\lambda_D$ & screened tail & boundary\\
+Two stream & $\gamma(k)$ & mode/phase space & seeds\\
+EM wave & dispersion & energy/Gauss & current\\
+\bottomrule
+\end{tabular}
+\caption{A complete PIC worked-case sequence.}
+\end{table}
+
+\exercise{Measure phase error of a charged-particle orbit and compare leapfrog with Boris.}
+\exercise{Estimate the number of seeds needed to resolve a specified growth-rate difference.}
+\exercise{Compare shielding with and without a conducting wall and explain the image contribution.}
+\exercise{Use a current-continuity residual to test an electromagnetic deposition scheme.}
+\project{Prepare a PIC paper with mover tests, field tests, shielding, instability, seed uncertainty, boundary conditions, and parallel performance.}
+
+\section{Interpreting the evidence}
+\paragraph{Particle movers.} A uniform electric-field test isolates acceleration; a uniform magnetic-field test isolates rotation. The Boris algorithm should preserve speed in a purely magnetic field. A combined-field test checks work and gyro-motion simultaneously.
+
+\paragraph{Resolution.} The Debye length and plasma period are physical scales, while particles per cell controls variance. Vary grid, timestep, and particles independently. A run that changes all three at once cannot identify its error source.
+
+\paragraph{Weighting.} Deposition and interpolation should use compatible shapes. Higher-order shapes reduce aliasing but spread communication and may filter physical modes. Show the transfer function if a filter is used.
+
+\paragraph{Conservation.} Charge conservation is a discrete continuity property; energy conservation is a separate property. Electromagnetic PIC requires a current deposition consistent with particle paths or a correction. State the guarantee rather than using “conserving” without qualification.
+
+\paragraph{Statistics.} Repeated seeds estimate random variation. Quiet starts reduce initial noise but introduce correlations. Compare both when the scientific conclusion depends on the time at which a mode rises above the noise floor.
+
+\exercise{Design independent resolution tests for grid, timestep, and particle noise.}
+\exercise{Verify Boris speed preservation in a uniform magnetic field.}
+\exercise{Measure the transfer function of two particle shapes.}
+\exercise{Write a charge-continuity residual for an electromagnetic PIC update.}
+
+\section{Graduate review}
+Explain which PIC properties are guaranteed by construction and which are empirical diagnostics. Derive the plasma scale constraints, design a three-factor study, and state how particle noise enters the reported uncertainty. A complete answer should distinguish electrostatic Poisson enforcement from electromagnetic charge-conserving current deposition.
+
+\section{Chapter synthesis worksheet}
+Before accepting a PIC result, fill in a scale table containing $\lambda_D$, $\omega_p^{-1}$, gyroperiod if relevant, grid spacing, timestep, particle spacing, and simulation duration. Then list which scales are resolved, which are intentionally reduced, and how the reduction changes the interpretation. A particle count alone is not a resolution argument.
+
+The final figure set should include one single-particle test, one collective equilibrium test, one conservation plot, one spectrum, and one uncertainty or convergence plot. If the scientific claim concerns instability, include the analytic or benchmark prediction and the controlled fitting window. This worksheet is intended to prevent a production snapshot from substituting for evidence.
+
+\section{Extended numerical recipes}
+Choose the normalization before constructing the input distribution. In dimensionless units, the ratios $\omega_p\Delta t$, $\Delta x/\lambda_D$, and particles per cell should be visible in every run record. This prevents a code unit from being mistaken for a physical scale when comparing experiments.
+
+For a particle pusher, test a single particle before adding self-consistent fields. For a field solve, test a known charge distribution before allowing particles to move. Only then combine the modules. This modular sequence reduces debugging ambiguity and makes it possible to reuse tests after optimization.
+
+For shielding, fit both a near-field-excluded tail and an integrated response. The tail is sensitive to grid and boundary, while the integrated response is sensitive to total charge and normalization. Agreement between two diagnostics is more persuasive than either one alone.
+
+For instabilities, store enough time resolution to resolve the fastest expected growth and enough particle information to diagnose saturation. Saving only scalar energy prevents later discrimination between trapping, numerical heating, and mode transfer.
+
+For parallel PIC, benchmark charge deposition, field solve, interpolation, and particle migration separately. A simulation can scale well in the particle push and poorly in the mesh solve. Report the fraction of total timestep time rather than the fastest kernel in isolation.

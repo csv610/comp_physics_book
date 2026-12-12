@@ -1,0 +1,28 @@
+\chapter{Computational Thinking and Reproducibility}
+\prerequisites{Basic programming, file-system use, and familiarity with units and graphs.}
+\learninggoals{By the end of this chapter, you should be able to turn a physical question into a testable computational claim, separate verification from validation, design a refinement study, and create a reproducible experiment record.}
+\section{A simulation is an argument}
+A computational result is credible only when its assumptions, discretization, implementation, and diagnostics are visible. We therefore treat a simulation as an argument: a physical model is translated into equations, equations into an algorithm, and an algorithm into measured evidence.
+The first question is not ``which language should I use?'' but ``what claim will this calculation support?'' A claim such as *the orbit is stable for ten thousand periods* requires a definition of stability, a tolerance, a time interval, and a diagnostic. Writing these down before coding prevents a visually persuasive plot from becoming the entire argument.
+\begin{definition}
+\textbf{Verification} is evidence that an implementation solves the equations and discrete scheme that were specified. \textbf{Validation} is evidence that those equations and their parameters represent the physical system of interest.
+\end{definition}
+\section{The scientific loop}
+The loop is model, discretize, solve, verify, validate, and interpret. Verification asks whether the code solves the stated discrete problem. Validation asks whether that problem is a useful representation of nature. These questions are different and both are necessary.
+Begin with a dimensional model and list the scales that will be resolved. Nondimensional variables expose ratios such as a Reynolds, Courant, or diffusion number and make parameter studies easier to compare. Next choose a discretization whose error can be measured. A manufactured solution, a conservation law, or a limiting case is often more useful than a complicated benchmark.
+\section{From equations to software}
+Keep physical state, numerical policy, and output separate. A force routine should not decide how often data are written; a time integrator should not know whether a trajectory is an orbit or a test oscillator. This separation makes unit tests small: test a force against a known gradient, an integrator against an exact solution, and an output reader against a short hand-written file.
+\section{Verification by refinement}
+If a method has order $p$, halving the mesh size should reduce the asymptotic error by approximately $2^p$. Estimate the observed order from three resolutions,
+\[
+p_{\rm obs}=\log_2\frac{\|u_h-u_{2h}\|}{\|u_{2h}-u_{4h}\|}.
+\]
+The estimate is meaningful only when the solutions are compared at the same physical time and in the same norm. A refinement plot that flattens indicates roundoff, solver tolerance, or model error rather than failure of the formal order.
+\section{A minimal experiment record}
+Every example in this book records the source revision, compiler flags, parameters, random seed, timestep, resolution, and output format. A plot without these metadata is not a reproducible result.
+Use deterministic seeds for demonstrations, but report uncertainty when randomness represents physics or sampling. Store machine-readable data beside figures and include a short script that regenerates each figure. Reproducibility is strongest when a second person can change one parameter, rerun the experiment, and tell whether the observed change is physical or numerical.
+\exercise{Design a metadata record for a time-dependent PDE experiment. Which fields are required to reproduce the numerical trajectory?}
+\project{Run the orbit example in \code{code/cpp23}, change one parameter, and write a short verification note distinguishing numerical error from model error.}
+\chaptersummary{A simulation is a chain of assumptions. State the claim, expose scales and units, separate model from numerical error, test limiting cases, refine resolution, and preserve the complete experiment record.}
+\studentguide{reproducibility}{A reproducible calculation lets another student challenge your assumptions and build on your result.}{The most common mistake is changing code, parameters, and plotting at once. Restore the smallest known case and vary one item.}{How can I tell whether a surprising result is physics or a bug?}
+\chapterlaboratory{reproducibility}{states, parameters, and metadata}{verification by refinement}{reproducibility record}

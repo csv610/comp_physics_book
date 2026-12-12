@@ -1,0 +1,244 @@
+\chapter{Waveguides and Finite-Difference Time-Domain Methods}\label{ch:fdtd}
+\furtherreading{For the electromagnetic background, see \cite{jackson1999}.}
+\learninggoals{Derive the Yee update, obtain the Courant condition, distinguish numerical dispersion from instability, and use energy and boundary diagnostics to study a waveguide or scatterer.}
+\prerequisites{Vector calculus, Maxwell's equations, and finite-difference time integration.}
+\pitfalls{Treating the Courant limit as an accuracy guarantee, measuring reflection without separating incident and scattered fields, and ignoring grid anisotropy.}
+
+\section{Maxwell's equations and waves}
+In a linear, isotropic, source-free medium,
+\begin{equation}
+ \partial_t\mathbf B=-\nabla\times\mathbf E,\qquad
+ \partial_t\mathbf D=\nabla\times\mathbf H,qquad
+ \mathbf D=\epsilon\mathbf E,\quad \mathbf B=\mu\mathbf H.
+\end{equation}
+Taking another time derivative gives $\nabla^2\mathbf E-c^{-2}\partial_t^2\mathbf E=0$, with $c=(\epsilon\mu)^{-1/2}$. At a perfect electric conductor, the tangential electric field vanishes. At a dielectric interface, tangential $\mathbf E$ and $\mathbf H$ are continuous in the absence of surface currents.
+
+\section{The Yee scheme}
+The Yee lattice staggers electric and magnetic components in space and time. In two-dimensional TE$_z$ polarization, one convenient system is
+\begin{align}
+ \partial_t H_x&=-\mu^{-1}\partial_y E_z,&
+ \partial_t H_y&=\mu^{-1}\partial_x E_z,\\
+ \partial_t E_z&=\epsilon^{-1}(\partial_xH_y-\partial_yH_x).
+\end{align}
+Centered differences update $\mathbf H$ by half steps and $\mathbf E$ by full steps. The curl stencil is local, so each update needs neighboring values only. This staggering also makes the discrete divergence constraints compatible with the curl identities.
+
+For a square grid, stability requires $c\Delta t\le h/\sqrt{2}$ in two dimensions; generally $\Delta t\le[ c\sqrt{\Delta x^{-2}+\Delta y^{-2}+\Delta z^{-2}}]^{-1}$. Use a safety factor such as $0.95$ rather than operating exactly at the limit. Instability is exponential growth as the timestep violates the bound; dispersion is a phase error that can exist even in a stable run.
+
+\section{Boundaries, sources, and modes}
+A hard PEC boundary sets the tangential electric component to zero. A total-field/scattered-field boundary injects a plane wave while preventing the incident wave from contaminating the scattered-field region. For an open domain, absorbing layers such as a perfectly matched layer (PML) are preferable to simply setting fields to zero; a crude sponge is useful only as a controlled approximation.
+
+To excite a mode, use a source with a spatial profile matched to that mode. For a rectangular PEC guide, separation of variables gives cutoff frequencies $\omega_{mn}=c\pi\sqrt{(m/a)^2+(n/b)^2}$. A numerical mode calculation should reproduce cutoff and longitudinal phase constant as the transverse mesh is refined.
+
+\algorithm{Initialize staggered fields; update magnetic components; apply magnetic-side boundary treatment; update electric components; add the source; apply electric-side boundaries; record probes and energy. Save snapshots sparsely enough that I/O does not dominate the run.}
+
+\diagnostic{For a lossless closed box monitor $U=\tfrac12\int(\epsilon|\mathbf E|^2+\mu|\mathbf H|^2)\dd V$. Its drift should decrease with refinement and reveal incorrect signs or boundary indexing. Probe phase at two locations to estimate numerical phase velocity independently of the visual wavefront.}
+
+\section{Numerical dispersion}
+For a one-dimensional Yee grid the discrete dispersion relation is
+\begin{equation}
+ \sin^2(\omega\Delta t/2)=S^2\sin^2(kh/2),\qquad S=c\Delta t/h.
+\end{equation}
+Thus $v_p=\omega/k$ differs from $c$ at finite $kh$. Resolve the shortest wavelength with at least 10–20 cells for qualitative work and more for phase-sensitive measurements. Refinement studies should report both error at fixed physical time and error at fixed number of wavelengths traversed.
+\section{Worked example: a Gaussian pulse}
+Launch $E_z(x,0)=\exp[-(x-x_0)^2/(2\sigma^2)]$ with a compatible magnetic field $H_y=E_z/Z$, where $Z=\sqrt{\mu/\epsilon}$. In the continuum the pulse translates without changing shape. Measure the location of its maximum at two times and estimate $v_p=(x_2-x_1)/(t_2-t_1)$. Repeat with $h$, $h/2$, and $h/4$, stating whether the pulse bandwidth or the number of cells per width is being held fixed.
+
+The energy flux is the Poynting vector $\mathbf S=\mathbf E\times\mathbf H$. For a closed PEC cavity, use the time-centered product of staggered fields when monitoring energy. For an open scattering problem, integrate incoming, reflected, and transmitted flux through planes and include PML absorption in the accounting. A stable pulse whose energy grows is a boundary or sign error, not a dispersion effect.
+
+\section{Implementation checklist}
+Use separate arrays for staggered components, calculate $\Delta t$ from the smallest cell spacing, and make the source band-limited relative to the grid Nyquist frequency. Run a one-dimensional periodic wave, then a closed cavity, then a waveguide, and only then an absorber; this isolates update, boundary, source, and measurement errors.
+
+\section{Deriving the Yee update}
+For TE$_z$ polarization on a rectangular mesh, integrate Faraday's law around the face surrounding $H_x$ and Ampere's law over the dual cell surrounding $E_z$. The circulation of $E_z$ along the two $y$-directed edges gives
+\begin{equation}
+H_x^{n+1/2}(i,j+\tfrac12)=H_x^{n-1/2}(i,j+\tfrac12)
+-\frac{\Delta t}{\mu\Delta y}\left[E_z^n(i,j+1)-E_z^n(i,j)\right].
+\end{equation}
+The analogous update for $H_y$ uses the difference in $x$. The electric update then uses the two magnetic differences at time $n+1/2$. This derivation is preferable to memorizing signs: orient every edge and apply the right-hand rule.
+
+\subsection{Discrete divergence}
+Taking a discrete divergence of the magnetic update gives zero because the discrete divergence of a discrete curl cancels pairwise. This mimics $\nabla\cdot\mathbf B=0$. An electric divergence constraint also follows from the initial charge distribution and the discrete continuity equation. If the source is injected inconsistently, the simulation may develop a nonphysical longitudinal field even when the curl updates are correct.
+
+\section{Stability and dispersion in two dimensions}
+Insert a plane wave $E_z^n(i,j)=E_0e^{\mathrm i(k_xi\Delta x+k_yj\Delta y-\omega n\Delta t)}$ into the update equations. The result is
+\begin{equation}
+\sin^2\left(\frac{\omega\Delta t}{2}\right)=c^2\Delta t^2
+\left[\frac{\sin^2(k_x\Delta x/2)}{\Delta x^2}
++\frac{\sin^2(k_y\Delta y/2)}{\Delta y^2}\right].
+\end{equation}
+The right-hand side must not exceed one for any resolvable wave, producing the Courant limit. The phase velocity depends on propagation angle; a diagonal wave and an axial wave with the same magnitude $k$ travel at different numerical speeds. This grid anisotropy matters in scattering and wavefront simulations.
+
+\section{Sources and absorbing boundaries}
+A hard source replaces a field value and can reflect; a soft source adds a current term and allows the local field to respond. A Gaussian-modulated sinusoid,
+\begin{equation}
+J(t)=J_0\exp[-(t-t_0)^2/(2\sigma_t^2)]\sin(\omega_0t),
+\end{equation}
+has controllable bandwidth. Choose $\sigma_t$ large enough that the spectrum lies inside the well-resolved band.
+
+The PML is derived by complex coordinate stretching and should match an outgoing wave without reflection in the continuum. In practice, grade conductivity smoothly across several cells. Test reflection using a one-dimensional pulse before using the layer in two dimensions. A short PML that works for normal incidence may reflect oblique waves or low-frequency content.
+
+\section{Mode calculation}
+For a rectangular guide of width $a$ and height $b$, the transverse wavenumber is $k_c^2=(m\pi/a)^2+(n\pi/b)^2$. Above cutoff,
+\begin{equation}
+\beta=\sqrt{\omega^2/c^2-k_c^2},\qquad
+v_g=c^2\beta/\omega .
+\end{equation}
+Excite a narrow-band source, record a probe along the guide, and estimate $\beta$ from the unwrapped phase. Compare the numerical group delay with the derivative of the measured dispersion curve, not only with a single analytic cutoff.
+
+\section{Energy and scattering report}
+For a dielectric with real positive $\epsilon$, the continuum energy is conserved in a closed domain. With a PML, field energy decreases because energy is absorbed. In a scattering experiment, define incident, reflected, and transmitted windows before analyzing amplitudes. Report mesh, timestep, source spectrum, PML thickness, and normalization. A reflection coefficient extracted from a single probe can be contaminated by standing-wave interference; two probes or time-domain separation is safer.
+
+\begin{lstlisting}[language=C++,caption={Structure of a two-dimensional Yee timestep}]
+for (auto cell : magnetic_cells) {
+    Hx[cell] -= dt / (mu * dy) * (Ez[cell.north] - Ez[cell]);
+    Hy[cell] += dt / (mu * dx) * (Ez[cell.east]  - Ez[cell]);
+}
+apply_magnetic_boundary();
+for (auto cell : electric_cells) {
+    Ez[cell] += dt / eps * ((Hy[cell.east] - Hy[cell]) / dx
+                          - (Hx[cell.north] - Hx[cell]) / dy);
+}
+inject_source(Ez, time);
+apply_electric_boundary();
+\end{lstlisting}
+
+\exercise{Derive the Courant limit for unequal $\Delta x$ and $\Delta y$.}
+\exercise{Measure numerical phase velocity for axial and diagonal waves. Plot the angular anisotropy at fixed $kh$.}
+\exercise{Compare hard and soft sources in a closed cavity and quantify the reflected energy.}
+\exercise{Increase PML thickness and conductivity grading order. Identify the parameter regime in which reflection is minimized.}
+
+\section{Discrete wave impedance}
+For a one-dimensional numerical plane wave, the ratio of staggered electric and magnetic amplitudes is not exactly the continuum impedance. Substituting the discrete mode into the update equations gives a numerical impedance that depends on $k h$ and Courant number. This affects reflection at interfaces even when the material parameters are correct. Measure the ratio from a traveling-wave region and use it to interpret small mismatches between analytic and numerical Fresnel coefficients.
+
+\section{Cavity eigenmodes}
+In a closed rectangular cavity the field is a sum of normal modes. A short source excites many modes; a narrow-band source selects one. Record a probe and estimate frequencies from a windowed Fourier transform. The frequency resolution is approximately the inverse of the observation duration, while spectral leakage depends on the window. Increase the run duration before refining the mesh if the frequency peak is too broad.
+
+The discrete cavity frequency is affected by both spatial dispersion and the leapfrog time discretization. Perform a two-dimensional refinement study in $\Delta x$ and $\Delta t$ rather than attributing all frequency error to the mesh. A stable timestep that is unnecessarily small can make the temporal error negligible, but the choice should be reported.
+
+\section{Dielectric interfaces}
+At a sharp interface, update coefficients must be associated with the field component's material location. A harmonic average is appropriate for a normal flux in a finite-volume view, while a tangential component may require a different effective treatment. Test a one-dimensional dielectric slab first. Measure reflection and transmission from separated pulses and verify that the sum of fluxes equals incident flux for a lossless material.
+
+\section{Numerical boundary experiments}
+Use three boundary tests: a periodic domain for pure dispersion, a PEC cavity for energy and mode structure, and an open domain for absorption. If a test fails, do not add a PML or smoothing layer until the simpler test passes. Save a field snapshot only after the source has left the domain; otherwise the plot mixes incident and scattered fields.
+
+\section{Performance and parallel decomposition}
+The Yee update is a nearest-neighbor stencil. A domain decomposition needs one-cell halos for each field component, but staggered locations mean the halo layout differs between components. Pack contiguous halos and overlap communication with interior updates. The arithmetic intensity is low, so memory bandwidth and synchronization often dominate. Compare a fused update with separate component loops and verify that the fused version preserves the same energy behavior.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{lll}
+\toprule
+Experiment & Observable & Expected evidence\\
+\midrule
+Periodic pulse & phase velocity & dispersion relation\\
+PEC cavity & energy drift & bounded error\\
+Dielectric slab & flux balance & reflection/transmission\\
+PML half-space & reflected amplitude & absorption convergence\\
+Parallel stencil & throughput & scaling and error\\
+\bottomrule
+\end{tabular}
+\caption{A staged FDTD laboratory.}
+\end{table}
+
+\exercise{Derive the numerical wave impedance for a one-dimensional Yee wave.}
+\exercise{Estimate cavity frequency uncertainty from finite observation time and mesh dispersion.}
+\exercise{Implement a two-subdomain halo exchange and compare its result with a serial update.}
+\exercise{Design a source whose bandwidth avoids the grid Nyquist region.}
+\project{Write a waveguide study that includes mode identification, dispersion, interface scattering, energy accounting, and a strong-scaling plot.}
+
+\section{PML construction}
+In a continuous coordinate stretch, replace $\partial_x$ by $(1/s_x)\partial_x$ with complex $s_x$. Splitting the fields into auxiliary variables converts the stretched equations into local differential updates. The conductivity profile is commonly graded as a power of the normalized depth. Reflection depends on profile, thickness, frequency, incidence angle, and discretization. Calibrate the layer with a one-dimensional pulse and record the worst reflection over the source band.
+
+\section{Total-field/scattered-field injection}
+An incident plane wave is known analytically. In a total-field/scattered-field boundary, add the incident field correction to the curl differences crossing the interface. The corrections must use the same staggered locations and time levels as the update. Test the interface with no scatterer: the scattered field should be at the numerical noise floor. Then insert a small dielectric and compare the scattered amplitude with a known dipole limit.
+
+\section{Dispersion correction}
+Phase error can be reduced by higher-order spatial differences or carefully chosen mesh/time ratios, but higher-order stencils enlarge the communication halo and may complicate boundaries. A dispersion study should include cost per wavelength and not only phase error. For broadband pulses, report group delay and pulse distortion, not a single carrier velocity.
+
+\section{Waveguide power normalization}
+The time-averaged power is $\langle\mathbf S\rangle=\tfrac12\operatorname{Re}(\mathbf E\times\mathbf H^*)$. Normalize modal fields to unit power before comparing coupling coefficients. A numerical mode solver may return arbitrary amplitude; failing to normalize can make a transmission coefficient appear to violate conservation.
+
+\section{FDTD debugging sequence}
+Print one cell's update terms for a few steps and compare with a hand calculation. Check that a uniform field remains uniform when the curl vanishes. Check that a sinusoidal field has the expected derivative sign. Test the source in a periodic one-dimensional domain. Only after these pass should a two-dimensional geometry or PML be introduced.
+
+\exercise{Derive the PML reflection dependence qualitatively on thickness and conductivity grading.}
+\exercise{Implement a total-field/scattered-field interface and verify zero scattered field without an object.}
+\exercise{Normalize two numerical waveguide modes to equal power and compare their coupling.}
+\exercise{Compare second- and fourth-order spatial stencils at fixed error and fixed communication cost.}
+
+\exercise{Starting from the update equations, derive the one-dimensional dispersion relation and show why the Courant limit is sufficient for real $\omega$.}
+\exercise{Compute the first three waveguide cutoffs numerically and compare them with the separated analytic values. Explain degeneracy when $a=b$.}
+\project{Measure reflection from a dielectric slab. Separate incident, reflected, and transmitted energy using time-windowed probes, and verify energy conservation before extracting a reflection coefficient.}
+
+\section{Worked problem 1: periodic pulse}
+Initialize a band-limited pulse in a periodic one-dimensional domain. The exact solution is a translation, so compare the numerical field with the shifted initial field after one and ten domain crossings. Use an $L_2$ phase error, an amplitude error, and a shape error after optimal translation. These separate numerical dispersion from numerical dissipation.
+
+\section{Worked problem 2: PEC cavity}
+For a one-dimensional cavity of length $L$, the exact resonances are $\omega_m=m\pi c/L$. Excite the cavity with a short pulse, record a probe, and estimate resonances from the power spectrum. The finite observation interval broadens peaks; repeat with longer runs before attributing peak shifts to mesh error. Compare the measured frequencies with the discrete dispersion relation.
+
+\section{Worked problem 3: dielectric slab}
+For a one-dimensional interface the analytic reflection coefficient is
+\begin{equation}
+R=\frac{Z_2-Z_1}{Z_2+Z_1},\qquad Z_s=\sqrt{\mu_s/\epsilon_s}.
+\end{equation}
+Use a Gaussian-modulated carrier and separate incident and reflected pulses in time. Vary slab thickness until multiple reflections are distinct. Check $R+T=1$ for a lossless slab using Poynting flux, not field amplitude alone.
+
+\section{Worked problem 4: PML calibration}
+Launch pulses with three center frequencies and two incidence angles. Measure the maximum reflected field after the incident pulse has crossed the monitoring plane. Increase PML thickness and change conductivity grading. Plot reflection versus frequency and identify the worst case. A layer tuned only at the carrier can fail at the pulse edges.
+
+\section{Worked problem 5: waveguide mode}
+Use a rectangular PEC guide and drive it with a transverse profile proportional to a selected analytic mode. Measure longitudinal phase and power. Repeat with a mismatched source to show that several modes are excited. Report cutoff, propagation constant, group velocity, impedance, and power normalization.
+
+\section{Numerical dispersion laboratory}
+For a chosen physical wavelength, vary cells per wavelength and Courant number independently. Estimate phase velocity from two probes and compare with the discrete dispersion relation. Then use an oblique wave to measure angular anisotropy. The result should be a surface or table of phase error, not one resolution number.
+
+\section{FDTD failure modes}
+An exploding field indicates an unstable timestep, a sign error, or an absorbing boundary that injects energy. A stable but drifting energy indicates dispersion or inconsistent staggered products. A reflected pulse at a supposedly transparent interface indicates source or material mismatch. Diagnose each with a minimal one-dimensional case before changing production geometry.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{llll}
+\toprule
+Case & Reference & Diagnostic & Main parameter\\
+\midrule
+Periodic pulse & translation & phase/shape & cells/wavelength\\
+PEC cavity & resonance & frequency/energy & mesh/time\\
+Slab & Fresnel & flux balance & $\epsilon$\\
+PML & no reflection & reflected amplitude & thickness\\
+Guide & cutoff/mode & phase/power & transverse mesh\\
+\bottomrule
+\end{tabular}
+\caption{A complete FDTD worked-case sequence.}
+\end{table}
+
+\exercise{Derive the discrete cavity frequency from the one-dimensional dispersion relation.}
+\exercise{Use two probes to separate incident and reflected waves without assuming a known phase.}
+\exercise{Calibrate a PML over a frequency band and choose parameters by worst-case reflection.}
+\exercise{Measure mode purity using overlaps with analytic transverse profiles.}
+\project{Write a wave-propagation report with five worked cases, phase and energy error tables, source code, and a bandwidth-aware absorber study.}
+
+\section{Interpreting the evidence}
+\paragraph{Dispersion.} A stable scheme can still have substantial phase error. Use the discrete dispersion relation to predict it before running a pulse. For broadband sources, report a frequency-dependent phase or group error.
+
+\paragraph{Energy.} Staggered fields require time-centered products for a meaningful energy diagnostic. Growth in a closed cavity usually indicates a sign, boundary, or source error; a slow bounded oscillation is consistent with a nondissipative scheme.
+
+\paragraph{Interfaces.} Reflection and transmission must be measured from flux or normalized modal amplitudes. A field-amplitude ratio at one probe can be contaminated by interference. Separate incident, reflected, and transmitted time windows.
+
+\paragraph{PML.} Calibrate an absorber over the entire source spectrum and incidence range. A layer that works for a monochromatic normal wave can reflect a broadband oblique pulse. Test the no-scatterer total-field/scattered-field interface before adding an object.
+
+\paragraph{Modes.} Numerical modes have arbitrary normalization. Compare cutoff, phase constant, group velocity, and power after normalization. A mismatched source intentionally excites multiple modes and is a useful control.
+
+\exercise{Predict pulse arrival error from the discrete dispersion relation.}
+\exercise{Construct a flux-based reflection measurement with two probes.}
+\exercise{Diagnose an energy increase in a supposedly lossless cavity.}
+\exercise{Choose PML parameters from a worst-case frequency-band reflection target.}
+
+\section{Extended numerical recipes}
+For a pulse experiment, choose the source bandwidth from the numerical dispersion curve rather than from the continuum wavelength alone. Compute the maximum wavenumber carrying a specified fraction of source energy and require several cells per wavelength there. This produces a reproducible resolution rule.
+
+For a cavity, separate frequency-estimation uncertainty from mesh error by repeating the same mesh with longer observation windows. Use a windowed Fourier transform and estimate the peak location under several windows. The spread is analysis uncertainty; the shift under mesh refinement is numerical bias.
+
+For scattering, use flux planes far enough from the interface that evanescent fields have decayed. If the device is compact, use a modal decomposition or a pair of probes to separate traveling waves. Report plane location because near-field contamination is geometry dependent.
+
+For a PML, calculate reflection in a no-object run and subtract the baseline only if the subtraction procedure is linear and documented. Otherwise report the total reflected field. Test pulses with different bandwidth and incidence angle because an absorber is a boundary model, not an invisible wall.
+
+For parallel FDTD, compare a domain-decomposed result with a serial result at the same time and grid. Use an error norm after a fixed number of updates, not only a final visual image. Halo packing and update order can alter floating-point results while preserving the expected convergence and energy behavior.

@@ -1,0 +1,217 @@
+\chapter{High-Performance Computational Physics}\label{ch:hpc}
+\furtherreading{The roofline model used here is based on \cite{williams2009}.}
+\learninggoals{Measure performance scientifically, reason about memory and parallel scaling, write robust modern C++ interfaces, and preserve numerical reproducibility while optimizing.}
+\prerequisites{Programming, numerical error, algorithms, and basic computer architecture.}
+\pitfalls{Benchmarking a toy kernel only, reporting best-case timing, optimizing before profiling, and accepting a speedup without comparing scientific error.}
+
+\section{A performance model}
+Measure a representative workload with wall time, throughput, peak memory, and a numerical error metric. Arithmetic intensity is floating-point operations per byte transferred. Low-intensity stencil codes are often memory-bandwidth bound; dense kernels may be compute bound. A roofline estimate tells you whether optimizing arithmetic can matter at all.
+
+Use profiling to locate time, hardware counters to identify stalls, and scaling studies to separate algorithmic from implementation limits. Strong scaling fixes total work and increases processors; weak scaling grows work with processors. Parallel efficiency is $E=T_1/(pT_p)$, but state the baseline and include initialization and communication.
+
+\section{C++23 design}
+Use RAII for ownership, `std::vector` for contiguous storage, and non-owning views such as `std::span` at interfaces. Keep index conventions and units explicit. Concepts can constrain kernels without hiding errors behind templates. Compile with warnings, sanitizers for small tests, and optimization flags only after correctness is established. Keep allocations, virtual dispatch, and unpredictable branches out of hot loops when measurement shows they matter.
+
+Structure-of-arrays layout suits particle kernels; tiled arrays and halo regions suit stencils. Blocking improves cache reuse. A parallel reduction changes summation order and therefore floating-point roundoff. Offer a deterministic mode for tests and a faster relaxed mode for production, and quantify their difference.
+
+\section{Parallel patterns}
+The natural OpenMP pattern for independent particles is a parallel loop; reductions require an explicit reduction clause or a two-stage local accumulation. Domain decomposition for stencils exchanges halos between neighboring ranks. Collective communication can dominate at scale, so overlap communication with interior computation when possible. GPU ports favor regular memory access and high occupancy, but transfer costs must be included in the experiment.
+
+\algorithm{Establish a correct scalar baseline, add a benchmark with fixed inputs, profile, change one bottleneck, rerun correctness tests, and compare speedup and error. Record compiler, flags, CPU model, thread count, and problem size.}
+\section{Worked example: a stencil roofline}
+A five-point update performs roughly five additions and one multiplication per grid point while reading four neighbors and one center value and writing one result. Its arithmetic intensity is low, so memory traffic is usually the limiting resource. Measure bandwidth as bytes moved divided by wall time and compare it with a streaming-copy benchmark on the same machine. If the stencil is far below the copy benchmark, investigate layout, alignment, vectorization, and thread placement before changing the arithmetic.
+
+For a particle kernel, benchmark a fixed number of interactions and report interactions per second. Compare results to a serial reference using a relative force norm. Speedup without an error comparison is incomplete: changing accumulation order or using approximate forces can improve runtime while changing the scientific conclusion.
+
+\section{Testing parallel code}
+Use small deterministic inputs for unit tests and larger statistically representative inputs for performance tests. Run sanitizers without aggressive optimization, then use optimized builds for benchmarks. Record environment variables controlling thread affinity. A benchmark should warm up caches and libraries, use enough repetitions to estimate variability, and report median and spread rather than a single best run.
+
+\section{Memory hierarchy}
+Modern processors move data through registers, caches, and main memory. A kernel that repeatedly reloads the same array from memory may be limited by bandwidth even when its floating-point operation count is small. Contiguous structure-of-arrays layouts improve vector loads for particle coordinates; array-of-structures layouts can be better when all fields of one particle are used together. Measure rather than generalize.
+
+\section{Roofline reasoning}
+If peak compute rate is $P_{\max}$ and bandwidth is $B_{\max}$, a kernel with arithmetic intensity $I$ has an upper bound
+\begin{equation}
+P\le\min(P_{\max},B_{\max}I).
+\end{equation}
+This bound ignores latency, synchronization, and cache effects, so it is not a performance guarantee. It is a decision tool: optimize data movement for a bandwidth-bound stencil and vectorized arithmetic for a compute-bound kernel.
+
+\section{Parallel reductions and reproducibility}
+Floating-point addition is not associative. A tree reduction changes the low bits with thread count and scheduling. Reproducible summation can use pairwise fixed trees, compensated summation, or binned accumulators. These methods cost time and memory; provide them for verification and use a faster mode only after measuring the scientific sensitivity.
+
+\section{Scaling experiments}
+For strong scaling, report serial work, processor count, total time, parallel efficiency, and the fraction spent in communication and synchronization. For weak scaling, preserve work per process and report how time grows. Amdahl's law bounds speedup when a serial fraction remains; Gustafson's law describes scaling when the problem grows with resources. Neither substitutes for measurements on the target machine.
+
+\section{OpenMP and distributed memory}
+A safe OpenMP loop has independent iterations and explicit reductions. Avoid false sharing by keeping independent thread-local accumulators on separate cache lines. A distributed stencil needs halo exchange: pack boundary data, post nonblocking sends and receives, compute the interior, wait, then compute the boundary. Verify a two-process run against a one-process run before measuring scaling.
+
+\section{Worked optimization study}
+Choose a particle force kernel and create a direct reference with a fixed ordering. Benchmark array-of-structures, structure-of-arrays, and threaded variants on $N=10^4$ through $10^7$. Record interactions per second, memory use, thread efficiency, and relative force error. Use a profiler to explain each change; a speedup without a causal performance explanation is difficult to reproduce.
+
+\begin{lstlisting}[language=C++,caption={Measured parallel loop with a deterministic test mode}]
+#pragma omp parallel for schedule(static)
+for (std::size_t i = 0; i < n; ++i)
+    acceleration[i] = force_on(i, position, mass);
+
+if (verification_mode)
+    check_against_reference(acceleration, reference);
+\end{lstlisting}
+
+\exercise{Estimate the arithmetic intensity of the particle kernel with and without exploiting Newton's third law.}
+\exercise{Measure false sharing using thread-local counters with and without padding.}
+\exercise{Compare static and dynamic scheduling on uniform and clustered particle workloads.}
+\exercise{Repeat a parallel reduction at several thread counts and quantify the change in the final observable.}
+
+\section{Compiler and numerical choices}
+Optimization flags can enable fused operations, reassociation, approximate reciprocals, and vectorized math. These may change floating-point results. Compile a correctness build with strict floating-point behavior and a performance build with documented relaxed behavior. Compare observables, not just bit patterns, and retain the compiler version in benchmark metadata.
+
+\section{Data locality}
+Loop order determines which array elements are reused in cache. Blocking a stencil into tiles can reduce memory traffic. For particles, sorting by spatial cell improves cache locality and tree traversal but changes particle order; if deterministic output matters, store an inverse permutation or use a stable sort. Measure sorting cost as part of the timestep if particles move enough to require resorting.
+
+\section{Load balance}
+Uniform partitioning balances particle count but not necessarily interaction work. Clustered particles make tree traversal and neighbor-list costs heterogeneous. Dynamic scheduling can improve balance while increasing scheduling overhead and reducing reproducibility. Use a workload histogram and compare static, dynamic, and guided policies.
+
+\section{I/O and checkpointing}
+Large simulations are often limited by output rather than compute. Choose output cadence from the timescale of the observable, compress only after measuring the cost, and use checkpoint files that contain enough state to restart exactly or scientifically equivalently. A checkpoint must include time integrator state, random-generator state, adaptive-step information, and parameter metadata.
+
+\section{Performance portability}
+Separate algorithmic kernels from backend-specific execution. A CPU reference, threaded CPU kernel, and accelerator kernel should share tests and tolerances. Avoid making numerical behavior depend on an undocumented execution order. Benchmark on representative problem sizes; a microbenchmark can select the wrong optimization for the full application.
+
+\section{Performance report}
+A good performance report includes hardware, compiler, flags, problem size, input distribution, warm-up policy, repetitions, median and spread, peak memory, scaling efficiency, profiler evidence, and numerical difference from reference. State whether timings include allocation, initialization, communication, and analysis.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{lll}
+\toprule
+Concern & Measurement & Action\\
+\midrule
+Bandwidth & bytes/time & layout/blocking\\
+Compute & FLOP/time & vectorization\\
+Balance & work histogram & scheduling\\
+Communication & transfer time & overlap/decomposition\\
+Reproducibility & output spread & deterministic mode\\
+\bottomrule
+\end{tabular}
+\caption{A performance-engineering checklist.}
+\end{table}
+
+\exercise{Compare strict and relaxed floating-point builds on a conservation observable.}
+\exercise{Measure the cost and benefit of spatially sorting particles.}
+\exercise{Design a checkpoint/restart test that detects missing integrator state.}
+\exercise{Use profiler evidence to justify one optimization and reject one tempting but irrelevant optimization.}
+\project{Produce a reproducible performance report for a chosen kernel, including roofline estimate, scaling, memory, profiler evidence, and numerical validation.}
+
+\section{Worked problem 1: stencil kernel}
+Implement a five-point stencil with several loop orders and tile sizes. Compare measured bandwidth with a streaming-copy baseline. Verify boundary values and convergence after every optimization. Report cache effects and thread scaling. A faster kernel that changes a boundary update is not a successful optimization.
+
+\section{Worked problem 2: particle kernel}
+Compare array-of-structures and structure-of-arrays layouts on uniform and clustered particles. Measure interactions per second, cache misses if available, and force error against a reference. Include tree construction and particle sorting in a realistic timestep benchmark.
+
+\section{Worked problem 3: reduction}
+Sum a field or compute total energy with serial, OpenMP, pairwise, and compensated reductions. Compare speed, bitwise reproducibility, and physical difference after many time steps. Choose a deterministic mode for regression tests and justify the production mode from an error budget.
+
+\section{Worked problem 4: strong scaling}
+Fix total particle count or mesh size and vary thread count. Break time into computation, synchronization, memory allocation, and analysis. Calculate parallel efficiency and compare with an Amdahl-style model. Explain the saturation point using profiler evidence.
+
+\section{Worked problem 5: weak scaling}
+Increase problem size with thread count so work per thread remains fixed. For a mesh, include halo communication; for particles, include tree build or sort. Report time per step, memory per process, and numerical error. Weak scaling should not omit initialization or communication that grows with the problem.
+
+\section{Performance reproducibility}
+Record CPU model, operating-system version, compiler, flags, thread affinity, clock policy, problem size, input distribution, warm-up, repetitions, and summary statistic. A benchmark without hardware metadata cannot be meaningfully compared with another benchmark.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{llll}
+\toprule
+Case & Metric & Reference & Main question\\
+\midrule
+Stencil & bandwidth & copy & data movement\\
+Particles & interactions/s & serial force & layout/scaling\\
+Reduction & error/speed & fixed sum & reproducibility\\
+Strong scale & efficiency & one thread & saturation\\
+Weak scale & time/step & per-thread work & communication\\
+\bottomrule
+\end{tabular}
+\caption{A complete performance-engineering sequence.}
+\end{table}
+
+\exercise{Predict the roofline limit of a stencil and compare it with measurement.}
+\exercise{Quantify the numerical impact of a relaxed floating-point compiler option.}
+\exercise{Build a strong-scaling model from measured serial and parallel fractions.}
+\exercise{Design a weak-scaling experiment that includes halo exchange.}
+\project{Write a performance paper with five benchmarks, profiler evidence, scaling curves, reproducibility metadata, and a scientific-error comparison.}
+
+\section{Interpreting the evidence}
+\paragraph{Roofline.} Calculate intensity from actual bytes moved, including write-allocate and halo traffic when relevant. The nominal operation count is not enough. Compare with a streaming benchmark on the same machine and explain the gap using cache misses, synchronization, or vectorization reports.
+
+\paragraph{Layouts.} Array-of-structures and structure-of-arrays optimize different access patterns. Benchmark the complete kernel, including any conversion or sorting. If a layout improves kernel time but increases data-transformation cost, report the end-to-end result.
+
+\paragraph{Reductions.} A deterministic reduction may be slower but is essential for regression tests and reproducible comparisons. Compare the final physical observable after many steps, because a tiny per-step difference may accumulate or cancel. Set a scientifically meaningful tolerance.
+
+\paragraph{Scaling.} Strong-scaling efficiency falls when serial, communication, or synchronization costs dominate. Use a time breakdown to explain the curve. Weak-scaling results must include the cost that grows with problem size, especially halo exchange and output.
+
+\paragraph{I/O.} Snapshot cadence should follow the timescale of the observable and storage budget. A checkpoint is not the same as an analysis output: it must contain restart state, random state, and integrator state. Test restart equivalence against an uninterrupted run.
+
+\paragraph{Portability.} A backend change should run the same validation suite. Differences in reduction order are expected within a stated tolerance; changes in conservation or growth rate are not accepted without analysis. Record hardware and compiler details in output metadata.
+
+\paragraph{Extension.} Profile one CPU kernel, then write a backend-independent interface and compare threaded and accelerator implementations. The goal is not a particular device but a reproducible method for deciding whether a port preserves accuracy and improves end-to-end throughput.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{lll}
+\toprule
+Claim & Required check & Warning\\
+\midrule
+Kernel is bandwidth-bound & roofline/profile & wrong optimization\\
+Layout is faster & end-to-end timing & conversion cost\\
+Reduction is safe & observable spread & accumulation drift\\
+Scaling is real & time breakdown & communication hidden\\
+Restart is correct & trajectory/output & missing state\\
+\bottomrule
+\end{tabular}
+\caption{HPC solution and review diagnostics.}
+\end{table}
+
+\exercise{Include cache and halo traffic in an arithmetic-intensity estimate.}
+\exercise{Compare kernel and end-to-end layout speedups.}
+\exercise{Design a restart-equivalence test with adaptive timesteps.}
+\exercise{Define numerical tolerances for a threaded versus serial production run.}
+
+\section{Decision notebook}
+Write a benchmark specification before optimization: kernel, input size and distribution, hardware, build, metric, repetitions, numerical reference, and acceptance threshold. Record baseline results. Every optimization should have a short rationale tied to profiler evidence and an after-result including both performance and numerical difference.
+
+For a production run, separate warm-up, steady-state, checkpoint, and analysis timing. Include memory allocation and data movement if they occur in the real application. A microbenchmark can be useful for isolating a kernel but cannot substitute for an end-to-end measurement.
+
+When performance results vary, identify whether variability comes from the machine, scheduler, input distribution, thermal state, or algorithm. Report median and spread, and use fixed thread affinity when comparing implementations. A single fastest timing is not a reproducible scientific result.
+
+\exercise{Write a benchmark specification for a particle force kernel.}
+\exercise{Design an acceptance test that rejects a fast but inaccurate optimization.}
+\exercise{Separate warm-up and steady-state timing in a reproducible protocol.}
+
+\section{Extended study notes}
+Performance work is an experiment with a response variable, controls, and sources of variation. Treat thread count, problem size, layout, compiler, and scheduling as factors. Repeat enough times to estimate runtime variability, and avoid reporting only the fastest run. Thermal throttling and background load can otherwise create false speedups.
+
+Numerical performance and physical performance can trade off. A lower-precision kernel may be faster but change conservation or inference decisions. Evaluate a speed--error curve and identify the fastest implementation within a stated scientific tolerance. This makes the optimization criterion auditable.
+
+At scale, communication and I/O are part of the algorithm. A local kernel benchmark cannot predict application throughput when halo exchange, reductions, checkpointing, and analysis are significant. Use an end-to-end pilot and then profile the dominant phases.
+
+Portability should be tested at the interface level. A backend that produces slightly different floating-point reductions can still be valid, while one that changes a stability boundary is not. Store backend, compiler, and numerical-mode metadata with every benchmark.
+
+\exercise{Estimate the arithmetic intensity of a five-point stencil and compare it with a machine's bandwidth roof.}
+\exercise{Write a reproducible parallel sum using pairwise reduction. Compare its result and throughput with an unrestricted reduction.}
+\project{Optimize a particle force kernel. Compare array layouts, thread counts, and tiling while plotting throughput and force error against a direct high-precision reference.}
+
+\section{Graduate review}
+Use a roofline estimate and profiler evidence to select an optimization, then verify speed, memory, scaling, reproducibility, and scientific error. Explain why the fastest kernel is not necessarily the fastest route to a converged or decision-accurate result.
+
+\section{Design exercise}
+Choose one kernel and formulate an optimization experiment with a baseline, factors, response metrics, repetitions, and acceptance tolerance. Include both a microbenchmark and an end-to-end run. Predict the bottleneck before profiling, then compare prediction with evidence. Retain one intentionally rejected optimization and explain why it failed scientifically or computationally.
+
+\section{Chapter synthesis worksheet}
+Record hardware, compiler, flags, input distribution, problem size, warm-up, repetitions, timing scope, memory, thread affinity, and numerical reference. Report both performance and error. If the optimization changes a reduction order, compare the final physical observable over a representative run.
+
+The final performance claim should be phrased as an end-to-end result on a specified workload. Kernel speedups and profiler evidence explain the result but do not replace it. Include the command that regenerates the benchmark.
+
+\section{Advanced extension: energy-to-solution}
+Measure performance by time to reach a specified numerical tolerance, not only time per iteration. An optimization that changes convergence can be slower per step but faster to the scientific result. Combine residual or observable error with runtime and memory in a Pareto plot.

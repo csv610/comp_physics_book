@@ -1,0 +1,223 @@
+\chapter{Inverse Problems and Regularization}\label{ch:inverse}
+\furtherreading{See \cite{kaipio2005,stuart2010} for inverse-problem theory and \cite{trefethen1997} for the linear algebra used here.}
+\learninggoals{Diagnose ill-posedness, derive Tikhonov and Bayesian regularization, solve the optimization problem stably, and report what the data do and do not identify.}
+\prerequisites{Linear algebra, optimization, probability, and numerical linear systems.}
+\pitfalls{Calling a smooth reconstruction unique, selecting regularization from the data being evaluated, and reporting a posterior without sensitivity to the prior.}
+
+\section{Forward maps and identifiability}
+An observation model is $\mathbf d=F(\mathbf m)+\boldsymbol\eta$. The inverse is ill-posed when a solution is nonunique or unstable to noise. Linearizing about $\mathbf m_0$ gives $F(\mathbf m_0+\delta\mathbf m)\approx F(\mathbf m_0)+J\delta\mathbf m$. Small singular values of $J$ correspond to parameter combinations that data barely constrain. Compute an SVD on a reduced problem or inspect the spectrum of $J^TJ$ before interpreting a high-resolution reconstruction.
+
+For linear $F=A$, Tikhonov regularization solves
+\begin{equation}
+ \widehat m=\arg\min_m\{\|W_d(Am-d)\|_2^2+\lambda^2\|Lm\|_2^2\}.
+\end{equation}
+$W_d$ weights observations by inverse noise scale; $L=I$ penalizes magnitude, while a derivative operator penalizes roughness. The normal equations are $(A^TW_d^TW_dA+\lambda^2L^TL)m=A^TW_d^TW_dd$. Avoid forming them when conditioning is poor; use QR, SVD, or iterative methods.
+
+\section{Choosing the regularization}
+The discrepancy principle selects $\lambda$ so the weighted residual is commensurate with the expected noise. L-curve and generalized cross-validation are useful diagnostics, but none replaces a sensitivity analysis. Plot the reconstruction for a range of $\lambda$ and identify features that persist. Regularization bias is part of the result and should be shown.
+
+For nonlinear problems use Gauss--Newton: solve $(J^TW_d^TW_dJ+\lambda^2L^TL)\delta m=J^TW_d^TW_d(d-F(m))-\lambda^2L^TL(m-m_{\rm ref})$, then line-search or trust-region update. Automatic differentiation or carefully tested finite differences helps form $J$; a noisy Jacobian can make a correct optimizer appear unreliable.
+
+\diagnostic{Report residual norm, regularization norm, parameter bounds, sensitivity to initialization, and posterior or bootstrap uncertainty. A visually smooth image is not evidence of correctness.}
+\section{Worked example: deblurring a source}
+Let observations be $d_i=(g*m)(x_i)+\eta_i$, where $g$ is a known Gaussian point-spread function. On a periodic grid convolution is diagonal in Fourier space: $\widehat d_k=\widehat g_k\widehat m_k+\widehat\eta_k$. Direct division by $\widehat g_k$ amplifies high-frequency noise because $\widehat g_k$ is small. Zeroth-order Tikhonov instead gives
+\begin{equation}
+\widehat m_k=\frac{\widehat g_k^*}{|\widehat g_k|^2+\lambda^2}\widehat d_k .
+\end{equation}
+Plot this filter factor and the reconstruction for several $\lambda$. The features that disappear as $\lambda$ changes are not data-supported at the measurement noise level.
+
+\section{Optimization and uncertainty}
+For a nonlinear forward solve, the cost of a finite-difference Jacobian scales with the number of parameters. Adjoint methods replace this with a cost close to one additional solve when the quantity of interest is scalar. Whichever derivative is used, check it with a directional test: compare $[F(m+\epsilon v)-F(m)]/\epsilon$ with $Jv$ over decreasing $\epsilon$ until roundoff dominates. Bootstrap data resampling measures noise sensitivity but not model discrepancy or discretization bias.
+
+\section{Linear algebra of ill-posedness}
+The singular value decomposition $A=U\Sigma V^T$ separates data directions $u_i$ from parameter directions $v_i$. The least-squares solution contains coefficients $(u_i^Td)/\sigma_i$; noise is amplified when $\sigma_i$ is small. Tikhonov changes this coefficient to
+\begin{equation}
+\frac{\sigma_i}{\sigma_i^2+\lambda^2}(u_i^Td)
+=\frac{\sigma_i^2}{\sigma_i^2+\lambda^2}\frac{u_i^Td}{\sigma_i}.
+\end{equation}
+The filter factor approaches one for well-determined directions and zero for directions below the regularization scale. Plotting singular values and filter factors is often more informative than displaying only the image reconstruction.
+
+\section{Bayesian interpretation}
+Suppose $m\sim N(m_{\rm ref},C_m)$ and $d\mid m\sim N(Am,C_d)$. The negative log posterior, up to a constant, is
+\begin{equation}
+\frac12\|C_d^{-1/2}(Am-d)\|_2^2+
+\frac12\|C_m^{-1/2}(m-m_{\rm ref})\|_2^2.
+\end{equation}
+Thus the regularization operator encodes a prior covariance. A derivative penalty favors smooth fields; it does not say that the true field is smooth in an absolute sense. It says which departures are considered probable before seeing data.
+
+\section{Constraints and nonlinear parameters}
+Physical parameters may be positive, bounded, or ordered. Enforce positivity by a logarithmic parameterization when appropriate, or use a constrained optimizer. Bound constraints can make the posterior non-Gaussian near an active boundary. If the model is nonlinear, linearize only over a range where the Jacobian is representative; repeat the solve from multiple initial guesses and compare local minima.
+
+\section{Experimental design}
+The inverse problem can be improved before collecting data. In a linear-Gaussian setting, the posterior precision is $A^TC_d^{-1}A+C_m^{-1}$. Candidate sensors can be compared by posterior trace, determinant, or worst-direction variance. A design that reduces average variance may leave one scientifically important parameter combination poorly identified; report the criterion and inspect the posterior eigenvectors.
+
+\section{Worked deblurring calculation}
+For a Gaussian blur with Fourier response $\widehat g_k=\exp(-s^2k^2/2)$, the inverse response grows exponentially at high $k$. With noise variance $\sigma_d^2$, the Wiener-like linear estimator balances signal and noise according to a prior spectrum. Generate a known source, blur it, add noise, and compare unregularized division, Tikhonov filtering, and a Bayesian posterior mean. Evaluate source error, predictive error on new measurements, and residual whiteness.
+
+\begin{lstlisting}[language=C++,caption={A matrix-free regularized objective}]
+double objective(const Vector& m) {
+    Vector residual = forward(m) - data;
+    Vector smooth = apply_L(m - reference);
+    return dot(residual, Wd * residual)
+         + lambda * lambda * dot(smooth, smooth);
+}
+\end{lstlisting}
+
+\exercise{Use an SVD to show that increasing $\lambda$ monotonically decreases the data fit quality and increases the regularization norm.}
+\exercise{Construct a prior covariance whose typical fields are correlated over length $\ell$ and relate $\ell$ to a differential penalty.}
+\exercise{Perform a sensor-design comparison for recovering two localized sources from line-integral data.}
+\exercise{Test a nonlinear inversion with three initial guesses and classify the outcomes as nonidentifiability, local minima, or numerical failure.}
+
+\section{Compact operators and smoothing}
+Many inverse maps are compact: their singular values decay toward zero, so high-frequency parameter components are attenuated in the data. Integral equations of the first kind provide a canonical example. Discretization converts a continuous ill-posedness into a matrix with a resolution-dependent spectrum. Increasing the number of unknowns can add degrees of freedom that the data cannot constrain; it does not necessarily improve reconstruction.
+
+\section{Regularization parameter studies}
+Make a plot of residual norm versus penalty norm for a logarithmic sequence of $\lambda$. Mark the discrepancy-principle choice and the cross-validation choice. If they disagree, inspect noise correlation, model error, and the definition of $L$. A regularization parameter selected from the same data used for a final uncertainty claim creates selection bias; use a held-out set or report the tuning procedure inside the uncertainty analysis.
+
+\section{Iterative regularization}
+Landweber iteration,
+\begin{equation}
+m_{k+1}=m_k+\tau A^T(d-Am_k),
+\end{equation}
+acts as a regularizer through early stopping. Conjugate gradients on the normal equations has a related semiconvergence behavior: useful singular directions are recovered first, while noise-dominated directions appear later. Plot the reconstruction and residual at iteration count, not only at a final tolerance.
+
+\section{Nonlinear uncertainty}
+The local covariance $(J^TC_d^{-1}J+\lambda^2L^TL)^{-1}$ is a Gaussian approximation. It can fail for multimodal, bounded, or strongly nonlinear problems. Profile likelihood, bootstrap, Laplace approximation, and MCMC answer different questions. Compare them on a synthetic problem with known truth before applying them to real observations.
+
+\section{Identifiability experiments}
+Perturb one parameter along a singular vector and run the forward model. If the data change by less than the noise scale, that direction is practically unidentifiable. Sensor placement can be tested by comparing the smallest singular values or posterior variances under candidate designs. Use dimensionless parameters so a numerical scale is not mistaken for physical identifiability.
+
+\section{Regularization failure modes}
+Over-smoothing removes real interfaces; under-regularization fits noise; an incorrect noise covariance weights the wrong data directions; and an incorrect forward model can produce structured residuals that no $\lambda$ fixes. Plot residuals in measurement coordinates and compare their spectrum with the assumed noise. Residual whiteness is a more informative check than its total norm alone.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{lll}
+\toprule
+Tool & Strength & Limitation\\
+\midrule
+SVD & identifiable directions & expensive at scale\\
+Tikhonov & stable linear solve & prior bias\\
+Early stopping & matrix-free & stopping choice\\
+Bootstrap & data sensitivity & model bias omitted\\
+Bayesian posterior & nonlinear uncertainty & prior dependence\\
+\bottomrule
+\end{tabular}
+\caption{Complementary inverse-problem tools.}
+\end{table}
+
+\exercise{Show semiconvergence for a noisy diagonal inverse problem and compare it with Tikhonov filtering.}
+\exercise{Construct residuals with the same norm but different spatial correlation and explain which indicates model failure.}
+\exercise{Compare two sensor layouts using the smallest singular value and posterior trace.}
+\exercise{Use a profile likelihood to identify a parameter that is bounded by the prior rather than by the data.}
+\project{Write an inverse-problem report containing SVD analysis, regularization comparison, synthetic recovery, held-out prediction, and an uncertainty statement.}
+
+\section{Worked problem 1: diagonal inverse}
+Let $A$ be diagonal with singular values decaying geometrically. Add Gaussian noise and compare least squares, Tikhonov, and early stopping. Because the exact singular basis is known, plot coefficient bias and variance separately. This simple problem makes the bias--variance tradeoff visible before a spatial reconstruction obscures it.
+
+\section{Worked problem 2: one-dimensional deconvolution}
+Blur a piecewise-smooth source with a Gaussian kernel. Recover it with zero-order and first-order penalties. Interfaces are intentionally difficult for a smoothness prior; compare the reconstructed edge location with the true one and report uncertainty. A lower residual does not imply a better edge.
+
+\section{Worked problem 3: tomography}
+Use line-integral measurements of a phantom. Compare sensor angle coverage and noise level. Inspect singular vectors as images and identify which spatial features are data-supported. Hold out a subset of angles for predictive validation.
+
+\section{Worked problem 4: nonlinear parameter fit}
+Infer parameters of a damped oscillator or reaction model from noisy time series. Compare Gauss--Newton from multiple starts with a global search or posterior sampler. Use a directional derivative test and plot residuals in time and frequency. Correlated residuals indicate missing dynamics or noise structure.
+
+\section{Worked problem 5: sensor design}
+For candidate sensor locations, compute a Fisher-information or posterior-covariance criterion. Select a design, simulate data, and perform recovery. Repeat with a source outside the nominal prior range to test extrapolation. A design optimized for average variance can fail for a particular scientifically important source direction.
+
+\section{Reporting an inverse result}
+Show the data, noise scale, prior or regularizer, reconstruction, residual, sensitivity, and uncertainty in a common figure set. State which features are stable under $\lambda$, prior, noise, and initialization. Include an unreconstructed or null-space example to demonstrate what cannot be inferred.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{llll}
+\toprule
+Case & Reference & Diagnostic & Main variation\\
+\midrule
+Diagonal & exact coefficients & bias/variance & singular decay\\
+Deblur & known source & edge/prediction & penalty\\
+Tomography & phantom & feature recovery & angles\\
+Nonlinear fit & synthetic truth & residual/Jacobian & starts\\
+Sensor design & posterior metric & forecast variance & layout\\
+\bottomrule
+\end{tabular}
+\caption{A complete inverse-problem sequence.}
+\end{table}
+
+\exercise{Compute bias and variance for a diagonal Tikhonov estimator.}
+\exercise{Compare edge recovery under first- and second-derivative penalties.}
+\exercise{Visualize tomography singular vectors and identify a near-null feature.}
+\exercise{Use a held-out sensor or time interval to evaluate a reconstruction.}
+\project{Write an inverse-problem paper from synthetic data generation through design, reconstruction, uncertainty, and a clear non-identifiability example.}
+
+\section{Interpreting the evidence}
+\paragraph{SVD.} The singular vectors are coordinates in which data sensitivity is transparent. Plot $\sigma_i$, the least-squares coefficient, and the Tikhonov filter factor on one diagnostic page. A reconstruction feature aligned with a small-singular-value vector should be described as prior-supported rather than data-resolved.
+
+\paragraph{Regularization.} The discrepancy principle requires a credible noise norm, including correlation if present. Cross-validation may select a parameter that predicts held-out data well but produces a biased physical field. Report several choices and identify conclusions that persist. If none persist, the data do not support the feature at the requested resolution.
+
+\paragraph{Nonlinearity.} A directional derivative test should show first-order agreement over an intermediate range of perturbation sizes. At large perturbations, linearization error dominates; at tiny perturbations, roundoff and solver tolerance dominate. A flat or noisy test is evidence that the Jacobian or forward solve is not accurate enough for Gauss--Newton.
+
+\paragraph{Design.} A sensor criterion must match the final question. Posterior trace, determinant, and worst-direction variance optimize different compromises. Inspect singular vectors for the selected design and simulate a source in the least-informed direction. This adversarial test prevents a good average score from hiding a scientifically important blind spot.
+
+\paragraph{Uncertainty.} Bootstrap data resampling captures sensitivity to measured noise but not uncertainty in the forward model. A Bayesian posterior includes prior dependence and likelihood assumptions. Profile likelihood can reveal asymmetry and boundary effects. Use a synthetic truth to compare methods before claiming that one interval is more reliable.
+
+\paragraph{Extension.} Add a model-discrepancy basis with a correlation length and examine confounding with the source. Then vary the correlation length and show which reconstructed features are robust. This turns a smooth image into a transparent statement about what the observation model can identify.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{lll}
+\toprule
+Question & Diagnostic & Warning sign\\
+\midrule
+Which modes are visible? & singular spectrum & tiny $\sigma$\\
+Is fit appropriate? & residual structure & correlation\\
+Is derivative correct? & directional test & no linear regime\\
+Is design adequate? & worst-direction variance & blind feature\\
+Is uncertainty honest? & synthetic coverage & undercoverage\\
+\bottomrule
+\end{tabular}
+\caption{Inverse-problem solution and review diagnostics.}
+\end{table}
+
+\exercise{Show how a small singular value changes the posterior variance under two prior scales.}
+\exercise{Construct a correlated residual and explain why an iid likelihood is misleading.}
+\exercise{Use a directional derivative test to choose a finite-difference step.}
+\exercise{Design an adversarial source aligned with the least-informed sensor direction.}
+
+\section{Graduate review}
+Given a noisy forward map, use singular values to identify data-supported directions, select a regularization or prior, solve the optimization stably, and validate predictions on held-out observations. Explain how model discrepancy and sensor design alter identifiability.
+
+\section{Design exercise}
+Design a measurement campaign for a source whose smallest scientifically relevant feature has width $\ell$. Relate sensor spacing, noise level, forward-model resolution, and prior correlation length to this target. Before reconstructing the source, predict which singular vectors should be visible and which should be prior dominated. After reconstruction, compare the prediction with the actual singular spectrum and revise the experiment if necessary.
+
+\section{Chapter synthesis worksheet}
+Write the data model, units, noise covariance, parameterization, prior or penalty, solver tolerance, and validation data before displaying a reconstruction. Include a singular-spectrum plot and one feature deliberately chosen from a weakly informed direction. The reader should be able to tell which features come from measurements and which come from regularization.
+
+End with a predictive check in data space. A reconstruction can look plausible while producing structured residuals or poor predictions at a new sensor. The inverse problem is solved only relative to a stated observable and uncertainty criterion.
+
+\section{Advanced extension: model discrepancy}
+Introduce a discrepancy field with a covariance length scale and infer it jointly with the source. The data may then support a smooth source plus correlated discrepancy or a rough source plus small discrepancy. Compare posterior predictions on held-out sensors. This exercise shows why a flexible discrepancy can improve prediction while reducing parameter identifiability.
+
+Choose the discrepancy basis from a physical argument or a prior predictive study. If it is made arbitrarily flexible, it can absorb all residual structure and make the inverse source appear certain. Report posterior correlation between source coefficients and discrepancy coefficients.
+
+\section{Worked solution framework}
+Begin with an SVD or generalized singular-value analysis of the linearized map. Use it to select a parameter resolution and design a null-space test. Next run synthetic recovery with the intended noise and sensor geometry. Only then choose a regularization or prior-selection rule. This ordering prevents the reconstruction image from deciding what counts as a successful method.
+
+For nonlinear inversion, preserve a trace of objective, gradient norm, forward residual, line-search step, and parameter bounds. A solver that stops because the step is small may still have a large data misfit. Multiple starts are needed whenever the forward map is nonlinear or parameters are bounded.
+
+The final uncertainty should be tied to the claim. If the claim concerns source location, report location intervals and predictive sensor error. If it concerns total source strength, integrate posterior or bootstrap fields and include covariance between pixels. Pointwise intervals are not interchangeable with uncertainty of a derived functional.
+
+\section{Extended study notes}
+An inverse result should be read from the data space backward. First ask which combinations of parameters alter the observations above the noise level. Then choose a parameterization and prior that represent the unresolved directions explicitly. Only after this analysis should the reconstruction resolution be selected.
+
+For a nonlinear problem, the forward solver tolerance must be tighter than the data misfit change caused by the parameter update. Otherwise the optimizer may chase numerical noise. Record forward iterations and residuals alongside each objective evaluation when diagnosing a difficult inversion.
+
+Residual structure is often the shortest path to model improvement. Plot residuals against position, time, frequency, and predicted value. A smooth residual suggests missing low-frequency physics; oscillatory residuals suggest phase or boundary error; localized residuals suggest geometry or sensor mismatch. Changing the regularization parameter cannot repair a structurally wrong forward model.
+
+When communicating a reconstruction, display at least one null-space or prior-dominated example. This is not a weakness of the result; it identifies what new measurement would be useful. An uncertainty map without a sensitivity explanation can mislead readers into treating all pixels as equally informed.
+
+\exercise{Use the SVD $A=U\Sigma V^T$ to derive the filter factors for Tikhonov regularization and explain how $\lambda$ suppresses small singular values.}
+\exercise{Construct two distinct parameter fields with nearly identical data. Which singular vectors explain the ambiguity?}
+\project{Recover a localized source from blurred noisy measurements. Compare unregularized least squares, zero-order Tikhonov, and first-order Tikhonov; validate on a source not used in tuning.}

@@ -1,0 +1,22 @@
+\chapter{Linear Algebra for Physical Models}
+\prerequisites{Chapters 1--2, matrix algebra, inner products, and basic eigenvalue theory.}
+\learninggoals{You should be able to recognize matrix structure, choose a direct or iterative method, formulate a least-squares problem safely, and verify residuals and eigenpairs.}
+\section{Structure before algorithms}
+Discretized physics produces dense, banded, sparse, symmetric, positive-definite, or indefinite systems. Recognizing structure determines both cost and numerical behavior.
+For $Ax=b$, ask first whether $A$ is square, whether its entries are well scaled, and whether a matrix-vector product can be applied without storing $A$. A tridiagonal one-dimensional diffusion operator needs $O(n)$ storage and work per solve with a specialized factorization, whereas a dense factorization needs $O(n^2)$ storage and $O(n^3)$ work. The same mathematical equation can therefore imply very different software.
+\section{Direct and iterative solves}
+Gaussian elimination is reliable for modest dense systems. Conjugate gradients exploit symmetry and positive definiteness; GMRES handles general nonsymmetric systems. Preconditioning changes the geometry seen by the iteration and is often the decisive performance improvement.
+Iterative methods should stop on a scaled residual, not simply after a fixed number of steps. The residual $r=b-Ax$ is computable, but a small residual guarantees a small solution error only when the problem is reasonably conditioned. Jacobi, incomplete factorization, and multigrid preconditioners trade setup cost for faster convergence. Report both residual history and an error estimate from a known test problem.
+\section{Least squares and overdetermined data}
+Measurements often produce more equations than unknowns. Solving $\min_x\|Ax-b\|_2$ by normal equations squares the condition number; QR factorization is safer, and singular-value decomposition reveals rank deficiency. Regularization replaces an unstable inverse with a controlled one, for example by minimizing $\|Ax-b\|_2^2+\lambda^2\|x\|_2^2$.
+\section{Eigenvalue problems}
+Normal modes, quantum states, and stability analysis lead to $A v=\lambda v$. We emphasize matrix-free operator application so that the physics, rather than storage of a giant matrix, controls the design.
+The smallest eigenvalues of a symmetric operator can be found with Lanczos iteration, while shifted or inverse methods target an interior range at greater linear-solve cost. Eigenvectors must be normalized and, for degenerate eigenvalues, interpreted as a subspace rather than a unique vector. Check orthogonality, residuals $Av-\lambda v$, and convergence under grid refinement.
+\exercise{For a one-dimensional Poisson operator, derive the bandwidth and estimate storage for dense and sparse representations.}
+\section{Storage, pivoting, and solver choice}
+The dense and sparse factorization choices follow the matrix-computation framework of \cite{golub2013}.
+Compressed sparse row storage stores values, column indices, and row offsets; it supports matrix-vector products but not cheap insertion. LU factorization needs pivoting, Cholesky requires a symmetric positive-definite matrix, QR is the safe default for least squares, and SVD exposes numerical rank. A small Jacobi solver is useful pedagogically, but production Poisson problems need conjugate gradients or multigrid.
+\lstinputlisting{code/cpp23/poisson.cpp}
+\chaptersummary{Structure determines storage, cost, and stability. Use pivoted direct methods for small systems, Krylov methods with preconditioning for large systems, and QR or SVD when data are overdetermined or rank-deficient.}
+\studentguide{linear systems}{Almost every discretized physical model eventually asks for a solve. Choosing the right structure can turn an impossible calculation into a routine one.}{A small residual is not automatically a small solution error; estimate conditioning or compare with a known solution.}{Why does a solver converge quickly but return the wrong physical answer?}
+\chapterlaboratory{sparse systems}{vectors and linear-system data}{preconditioned iteration}{residual and solution error}

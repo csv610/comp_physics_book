@@ -1,0 +1,24 @@
+\chapter{Floating-Point Arithmetic and Numerical Error}
+\prerequisites{Chapters 1 and basic calculus; familiarity with binary notation is helpful.}
+\learninggoals{You should be able to distinguish conditioning from stability, predict roundoff growth, recognize cancellation and overflow, and select a stable arithmetic strategy.}
+\section{Representation}
+In binary floating-point, most real numbers are represented approximately. If $\mathrm{fl}(x)$ denotes rounded storage, a useful model is $\mathrm{fl}(x)=x(1+\delta)$ with $|\delta|\lesssim \epsilon$ away from underflow and overflow. The unit roundoff $\epsilon$ is a property of the chosen precision.
+Numbers have a sign, a significand, and a biased exponent. The exponent range controls overflow and underflow; the significand controls spacing. Thus the spacing near $10^8$ is much larger than near $1$, even in the same type. Machine epsilon should be measured or obtained from the type, not hard-coded: a calculation written for double precision may silently fail when promoted or reduced.
+\section{Conditioning and stability}
+Conditioning belongs to the problem; stability belongs to the algorithm. Subtracting nearly equal numbers is a classic source of cancellation. Scaling, compensated summation, nondimensionalization, and stable reformulations often matter more than changing a compiler flag.
+For a scalar function, the relative condition number is $\kappa(x)=|x f'(x)/f(x)|$. It predicts how input uncertainty is amplified before any algorithm is chosen. An unstable algorithm can add much more error than conditioning requires, while a stable algorithm cannot make an intrinsically ill-conditioned problem well-conditioned. Always distinguish uncertainty in data from error introduced by arithmetic.
+\section{Summation and cancellation}
+Adding a small quantity to a large partial sum may lose the small quantity entirely. Pairwise summation reduces the growth of error, while Kahan compensation stores a correction for the part discarded by the previous addition. These methods cost a few operations and are particularly valuable for energies, charges, and residual norms formed from many terms.
+\section{Error budgets}
+For a discretization with resolution $h$ and timestep $\Delta t$, total error commonly has the form $E\approx C_1h^p+C_2\Delta t^q+C_3\epsilon$. Refinement is useful only until roundoff or model error dominates.
+Plot error against $h$ on log--log axes and identify the slope, not merely the smallest value. Repeating the calculation with tighter linear-solver tolerances or a wider type helps identify the active term. Overflow, NaNs, and loss of significance should be treated as diagnostic events: mask-and-continue policies can turn a clear failure into an apparently plausible but wrong figure.
+\section{Practical safeguards}
+Prefer comparisons that avoid cancellation, scale variables to comparable magnitudes, and use fused multiply--add where it improves a documented kernel. Do not assume reassociation is harmless: compiler optimizations can change a reduction and therefore a chaotic trajectory. Record precision, compiler, optimization level, and any fast-math option as part of the experiment metadata.
+\exercise{Estimate the largest safe accumulation length for a naive sum and compare it with pairwise summation.}
+\section{IEEE--754 cases and error models}
+The standard numerical-analysis treatments in \cite{press2007,trefethen1997} provide further error bounds.
+IEEE--754 also defines signed zero, infinities, NaNs, subnormal numbers, and rounding modes. Forward error measures the error in the computed answer, while backward error asks how much the input must change to make the answer exact. A stable algorithm can still have large forward error on an ill-conditioned problem. Test these cases explicitly rather than allowing NaNs to propagate silently.
+\lstinputlisting{code/cpp23/floating_point.cpp}
+\chaptersummary{Floating point is a finite, nonuniform representation. Build an error budget, scale the problem, avoid cancellation, and verify conclusions across precision and reduction order.}
+\studentguide{roundoff}{Every simulation eventually asks arithmetic to distinguish quantities that are close together. Understanding representation prevents silent loss of information.}{Printing more digits does not recover lost digits. Compare precision, scaling, and summation order instead.}{Why does a calculator give a different last digit from my program?}
+\chapterlaboratory{arithmetic experiments}{floating-point values and accumulators}{stable reduction}{relative error}

@@ -1,0 +1,21 @@
+\chapter{Quadrature, Differentiation, and Sampling}
+\prerequisites{Calculus, Taylor expansions, probability, and the floating-point error model from Chapter 2.}
+\learninggoals{You should be able to derive basic quadrature and finite-difference orders, choose adaptive or stochastic sampling, and estimate uncertainty for correlated data.}
+\section{Quadrature}
+Composite trapezoidal and Simpson rules are transparent starting points. Gaussian quadrature moves evaluation points to integrate polynomials of high degree exactly, while Monte Carlo replaces dimension-dependent grids with statistical convergence.
+For a smooth function on $[a,b]$, the composite trapezoidal error is $O(h^2)$ and Simpson's rule is $O(h^4)$ under the usual regularity assumptions. Endpoint singularities and sharp layers violate those assumptions; split the interval, transform the variable, or use an adaptive rule. Adaptive quadrature estimates local error by comparing rules on a parent interval with rules on its children.
+\section{Improper and oscillatory integrals}
+Map infinite intervals to finite ones only after considering how the integrand decays. For oscillatory integrals, resolving each wavelength is often wasteful; subtract a known asymptotic part or use a method designed around the phase. Cancellation can make an absolute error estimate look small while the relative error is large, so report both when the integral is near zero.
+\section{Differentiation}
+Finite differences are local approximations to derivatives. Their truncation error decreases with $h$ until roundoff amplification reverses the trend. Complex-step differentiation avoids subtractive cancellation for analytic functions.
+The centered formula $[f(x+h)-f(x-h)]/(2h)$ has error $O(h^2)+O(\epsilon/h)$. Its optimal step is therefore not arbitrarily tiny. Complex-step differentiation uses $\operatorname{Im} f(x+ih)/h$ and has no subtraction for analytic code, but it fails when the implementation contains non-analytic branches or discards complex values.
+\section{Sampling physical observables}
+An observable is an estimator with uncertainty. Block averages, autocorrelation times, and bootstrap intervals are essential when samples are correlated.
+If $M$ correlated samples have integrated autocorrelation time $\tau_{\rm int}$, their effective sample count is roughly $M/(2\tau_{\rm int})$. Thin a chain only for storage convenience; blocking or a correlation-aware estimator retains more information. Sampling error, discretization error, and equilibration bias should be reported separately.
+\exercise{Measure the error curve for a centered derivative as $h$ varies over twelve orders of magnitude.}
+\section{Interpolation and multidimensional sampling}
+Interpolation is part of quadrature whenever values are known only at nodes. High-degree global polynomials can oscillate near endpoints, so piecewise linear or cubic splines are often safer. In multiple dimensions, tensor grids grow exponentially; sparse grids, quasi-Monte Carlo, and importance sampling trade deterministic resolution for structure or statistical convergence. The Nyquist frequency is a sampling limit, not a guarantee of accurate reconstruction: aliasing must be controlled before differentiating sampled data.
+\lstinputlisting{code/cpp23/quadrature.cpp}
+\chaptersummary{Integration and differentiation balance truncation against roundoff. Singular, oscillatory, high-dimensional, and correlated-sampling problems require methods beyond uniform grids and naive error estimates.}
+\studentguide{measuring quantities}{Integrals, derivatives, and averages are how simulations become physical measurements. Their numerical uncertainty must be part of the result.}{A smaller step is not always better: locate the truncation--roundoff minimum and check regularity assumptions.}{Why is my derivative most accurate at an intermediate step size?}
+\chapterlaboratory{numerical measurement}{sampled functions and observables}{adaptive quadrature}{integral uncertainty}

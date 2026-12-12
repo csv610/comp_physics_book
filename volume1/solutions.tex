@@ -1,0 +1,8 @@
+\chapter*{Selected exercise hints}
+These are starting points, not substitutes for a derivation. A complete submission should show units, assumptions, code, and a convergence or uncertainty check.
+\section*{Foundations}
+For floating-point summation, compare naive, pairwise, and Kahan reductions against a high-precision or sorted reference. For the Poisson exercise, the one-dimensional operator is tridiagonal; dense storage is quadratic while a three-diagonal representation is linear. For centered differentiation, expect a U-shaped error curve because truncation decreases with $h$ while roundoff grows like $1/h$.
+\section*{Time-dependent problems}
+For the oscillator, Euler has secular energy growth, RK4 has small finite-time error but eventual drift, and leapfrog has bounded energy oscillation. For diffusion, use a smooth manufactured solution and compare equal physical times. For Lorenz, discard transients, renormalize the separation, and repeat with two timesteps.
+\section*{Applications}
+For the restricted three-body problem, compute both inertial energy and the rotating-frame Jacobi integral. For Barnes--Hut, compare force vectors particle by particle before comparing trajectories. For molecular dynamics, separate equilibration from production and estimate correlation times. For quantum tunneling, measure probability flux rather than probability inside a finite snapshot. For reaction--diffusion, predict the unstable wavenumber from the linearized dispersion relation before inspecting a pattern image. For panels, test geometry orientation and the Kutta row on a symmetric airfoil. For vortex methods, vary core radius and particle spacing independently.

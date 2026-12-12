@@ -1,0 +1,223 @@
+\chapter{Cosmological Structure Formation}\label{ch:cosmology}
+\furtherreading{The particle--mesh simulation perspective is connected with \cite{springel2005}.}
+\learninggoals{Transform Newtonian gravity to comoving coordinates, solve periodic particle--mesh gravity with FFTs, generate interpretable diagnostics, and separate physical evolution from initial-condition and discretization effects.}
+\prerequisites{Newtonian gravity, Fourier transforms, and ordinary differential equations.}
+\pitfalls{Mixing physical and comoving quantities, retaining the periodic zero mode incorrectly, and attributing initial-condition artifacts to nonlinear evolution.}
+
+\section{Comoving coordinates}
+Write physical position as $\mathbf r=a(t)\mathbf x$, where $a$ is the scale factor and $\mathbf x$ is comoving position. Peculiar velocity is $\mathbf u=a\dot{\mathbf x}$. After subtracting the homogeneous background, the particle equation can be written
+\begin{equation}
+ \ddot{\mathbf x}+2H\dot{\mathbf x}=-\frac{1}{a^2}\nabla_x\Phi,\qquad H=\dot a/a,
+\end{equation}
+with $\nabla_x^2\Phi=4\pi G a^2\bar\rho\,\delta$, $\delta=(\rho-\bar\rho)/\bar\rho$. The $2H\dot{\mathbf x}$ term is a Hubble drag in comoving coordinates. Integrating in scale factor rather than time is often convenient because cosmological output is naturally indexed by $a$.
+
+\section{Particle--mesh gravity}
+For a periodic box, deposit $\delta$ on a mesh, Fourier transform it, solve
+\begin{equation}
+ \widehat\Phi(\mathbf k)=-\frac{4\pi G a^2\bar\rho}{k^2}\widehat\delta(\mathbf k),\quad \mathbf k\ne0,
+\end{equation}
+differentiate spectrally or with the same finite-difference symbol used by the mesh force, inverse transform, and interpolate the force to particles. Set the zero mode to zero because the background has already been removed. The assignment window and force stencil together determine small-scale transfer and anisotropy.
+
+Use a kick--drift--kick scheme with scale-factor-dependent coefficients, or integrate the canonical momentum $\mathbf p=a^2\dot{\mathbf x}$. Test the integrator in an expanding background with a known growing mode before adding nonlinear clustering.
+
+\section{Statistics}
+The density contrast power spectrum is defined by $\langle\widehat\delta(\mathbf k)\widehat\delta^*(\mathbf k')\rangle=(2\pi)^3\delta_D(\mathbf k-\mathbf k')P(k)$. A finite box samples discrete modes and a finite particle set contributes shot noise. Bin by shells in $k$, state the bin width, and report the number of modes. Two-point correlation functions and halo mass functions are complementary but require explicit halo definitions and resolution cuts.
+
+\diagnostic{Check mass conservation, the zero-mode constraint, force isotropy for a single Fourier mode, and the linear growth factor before trusting a nonlinear power spectrum. Repeat with a second random seed to show cosmic/sample variance.}
+\section{Worked example: a single growing mode}
+In a matter-dominated, flat background the linear density contrast has a growing solution proportional to $a$. Initialize $\delta(\mathbf x,a_0)=A\cos(\mathbf k\cdot\mathbf x)$ with the corresponding growing-mode velocity. Before mode coupling becomes important, fit $\log|\delta_k|$ versus $\log a$; the slope should approach one. This test simultaneously checks the scale-factor integrator, force normalization, and Fourier indexing.
+
+The particle--mesh force has a transfer function. Grid assignment smooths the density by a window $W(\mathbf k)$, the discrete Laplacian changes $k^2$ into its stencil symbol, and interpolation applies another window. Measure the force on a single Fourier mode and plot the ratio to the continuum force versus $kh$. This is more informative than quoting the nominal mesh spacing alone.
+
+\section{Initial conditions and reproducibility}
+Random phases are part of the initial condition, not an implementation detail. Archive the seed and the generated particle file, not only the seed, when the random-number library may change. For a power-spectrum study, use several independent boxes or phases and separate the scatter among realizations from the time-integration error.
+
+\section{Background expansion}
+For a homogeneous universe with matter density $\bar\rho$ and cosmological constant $\Lambda$, the scale factor satisfies
+\begin{equation}
+H^2(a)=H_0^2\left(\Omega_m a^{-3}+\Omega_k a^{-2}+\Omega_\Lambda\right).
+\end{equation}
+The simulation uses this background only through $a(t)$ and $H(t)$; the particle force is sourced by the density contrast. Integrating the background independently and storing an interpolation table avoids repeatedly solving the same scalar equation inside the particle loop.
+
+\subsection{Canonical momentum}
+With $\mathbf p=a^2\dot{\mathbf x}$, the equation becomes a first-order system in $(\mathbf x,\mathbf p)$. A kick--drift--kick scheme can then use coefficients involving integrals of $1/(a^2H)$ and the force coefficient involving $1/(aH)$. Derive these coefficients for the chosen independent variable and test them against a single growing mode. Mixing a time-based force with a scale-factor-based drift is a common normalization error.
+
+\section{Fourier conventions and power spectra}
+On a box of side $L$, allowed wavevectors are $\mathbf k=2\pi\mathbf n/L$. State whether the discrete FFT is normalized in the forward or inverse transform. The isotropic spectrum is estimated by averaging $|\delta_{\mathbf k}|^2$ over shells. Shot noise, assignment windows, finite-volume mode counting, and aliasing all affect the measured spectrum. Deconvolution can amplify noise and should be treated as an explicit model correction.
+
+\section{Particle--mesh accuracy}
+The discrete gradient symbol for a centered difference is $\mathrm i\sin(kh)/h$, not $\mathrm ik$. Spectral differentiation and finite-difference differentiation therefore produce different force anisotropies. Use the same derivative in the analysis and in the solver if the goal is to understand the discrete method. Compare force errors at fixed mesh, fixed particle number, and fixed computational cost; these answer different questions.
+
+\section{Halo finding and correlation statistics}
+Any halo statistic requires an operational definition. A friends-of-friends method uses a linking length; a spherical-overdensity method uses a threshold relative to a stated reference density. Test how the chosen definition changes counts near the resolution limit. For a two-point correlation function, compare data pairs to a random catalogue with the same periodic geometry and quote uncertainty from independent realizations or resampling.
+
+\section{End-to-end experiment}
+Generate a small-amplitude single mode, verify its linear growth, then initialize a broadband random field. Measure the power spectrum at several scale factors and compare with the linear prediction until nonlinear transfer appears. Repeat with two meshes and two particle counts. The final report should separate the finite-box scatter, particle shot noise, force discretization, and time-integration error.
+
+\begin{lstlisting}[language=C++,caption={Particle--mesh force pipeline}]
+deposit_density(delta, particles, mesh);
+fft_forward(delta, delta_k);
+for (auto k : nonzero_modes)
+    phi_k[k] = -four_pi_G * a*a * rho_bar * delta_k[k] / k_squared(k);
+fft_inverse(phi_k, phi);
+differentiate_periodically(force, phi);
+interpolate_force(particle_force, force, particles);
+\end{lstlisting}
+
+\exercise{Derive the matter-dominated growing mode from the linear density equation.}
+\exercise{Measure the transfer function of a mesh force for axial and diagonal wavevectors.}
+\exercise{Compare two halo definitions on the same particle snapshot and identify which objects change classification.}
+\exercise{Estimate the number of independent Fourier modes in a shell and use it to predict sample variance.}
+
+\section{Linear growth and initial velocities}
+The linear density contrast obeys
+\begin{equation}
+\ddot\delta+2H\dot\delta-4\pi G\bar\rho\,\delta=0.
+\end{equation}
+The growing-mode velocity follows from the continuity equation, $\dot\delta+\nabla\cdot\mathbf u/a=0$. Initial positions and velocities must therefore be generated as a matched pair. Randomizing positions without the corresponding peculiar velocity creates a decaying mode and can bias early growth measurements.
+
+\section{Periodic force normalization}
+The background density is not deposited as particles in the Poisson solve; only the contrast is used. If the total particle mass differs from the intended mean because of weights or rounding, subtract the measured mean before transforming. Check that the force of a uniform density is zero and that a single Fourier mode produces a force parallel to $\mathbf k$.
+
+\section{Aliasing and window corrections}
+Sampling a continuous density on a mesh aliases wavevectors separated by reciprocal-grid vectors. Assignment windows reduce but do not remove this effect. Deconvolution by the window should be limited to modes where the window is not small. Compare a raw and corrected spectrum and report the mode cutoff. A mesh with twice the particle Nyquist scale does not automatically recover twice the physical bandwidth.
+
+\section{Time stepping in an expanding universe}
+The timestep should resolve the shortest dynamical time and the variation of $H(a)$. During rapid collapse, a global step based only on the background can be too large. Test fixed steps in $a$ against steps chosen by an acceleration criterion. If adaptive steps are used, report how the power spectrum changes relative to a conservative reference.
+
+\section{Two-point statistics}
+For a periodic box, pair counts can be performed with minimum-image separations. The correlation function and power spectrum are Fourier pairs in the continuum but differ in finite-volume estimators and windowing. Use both as a cross-check. A discrepancy at small scales may be shot noise or binning rather than new physics.
+
+\section{Mock observation and halos}
+To compare with observations, project particles along a chosen line of sight, apply a selection function, and add measurement noise. Keep the simulation truth separate from mock-observation output. Halo catalogues should include positions, masses, velocities, and the algorithm version. Small halos near the particle-resolution limit should be flagged rather than treated as equally reliable.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{lll}
+\toprule
+Stage & Check & Output\\
+\midrule
+Background & $H(a)$ integration & scale-factor table\\
+Single mode & growth slope & $\delta_k(a)$\\
+Mesh force & transfer function & force ratio\\
+Random field & power spectrum & mode bins\\
+Nonlinear run & halos/correlation & catalogue and errors\\
+\bottomrule
+\end{tabular}
+\caption{A reproducible cosmological particle--mesh workflow.}
+\end{table}
+
+\exercise{Derive the initial peculiar velocity for a single growing Fourier mode.}
+\exercise{Measure aliasing by depositing one known Fourier mode on a mesh.}
+\exercise{Compare power-spectrum and correlation-function estimates on the same random field.}
+\exercise{Repeat a small nonlinear run with two random seeds and separate sample variance from numerical error.}
+\project{Build a cosmological PM study from a matched single mode through a broadband random field, with growth, force transfer, spectrum, and halo diagnostics.}
+
+\section{Worked problem 1: background integration}
+Integrate $a(t)$ for a matter-only background and compare with the analytic power law. Then include curvature or a cosmological constant and compare the numerical $H(a)$ table with the defining equation. Record interpolation error because it enters every particle step. A background error can masquerade as incorrect growth.
+
+\section{Worked problem 2: single Fourier mode}
+Initialize $\delta=A\cos(\mathbf k\cdot\mathbf x)$ and the matching growing-mode velocity. Measure the complex density coefficient and fit the growth exponent. Repeat for axial and diagonal $\mathbf k$ of equal magnitude to expose mesh anisotropy. The force transfer and growth error should be reported together.
+
+\section{Worked problem 3: random field}
+Generate a Gaussian random field with a specified spectrum and random phases. Verify the measured spectrum before particle realization. Deposit particles and measure the spectrum again; the difference includes assignment and shot noise. Use a stored realization when comparing algorithms so cosmic variance does not obscure numerical differences.
+
+\section{Worked problem 4: nonlinear clustering}
+Evolve a broadband field into the nonlinear regime. Measure power, correlation function, particle displacement, and halo statistics. Vary mesh resolution and particle count independently. Apply a resolution cut to halo masses and show how the low-mass end changes when the cut changes.
+
+\section{Worked problem 5: force-method comparison}
+Compare particle--mesh and tree forces on the same snapshot. Match either force error or wall time, but not both implicitly. PM errors are scale- and direction-dependent; tree errors are geometry-dependent. Plot error against wavenumber and against local density to show where each method is reliable.
+
+\section{Finite-volume effects}
+A small periodic box misses long modes and has large sample variance. A large box with a coarse mesh loses short modes. Choose box size and mesh from the physical scales of the observable. Repeat phases or boxes and report realization scatter separately from solver convergence.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{llll}
+\toprule
+Case & Reference & Diagnostic & Main variation\\
+\midrule
+Background & analytic $a(t)$ & interpolation & time variable\\
+Single mode & growing solution & exponent/transfer & direction\\
+Random field & input spectrum & $P(k)$ & seed/assignment\\
+Nonlinear & resolution trend & halos/correlation & mesh/particles\\
+Method comparison & direct/tree/PM & force/cost & tolerance\\
+\bottomrule
+\end{tabular}
+\caption{A complete cosmological simulation sequence.}
+\end{table}
+
+\exercise{Derive the growing-mode velocity for a Fourier perturbation.}
+\exercise{Measure mesh anisotropy using equal-magnitude axial and diagonal modes.}
+\exercise{Separate shot noise from assignment-window suppression in a measured spectrum.}
+\exercise{Choose a halo-resolution cut from particle count and force softening.}
+\project{Produce a cosmological PM paper with background, growth, spectrum, force transfer, nonlinear statistics, finite-volume uncertainty, and method comparison.}
+
+\section{Interpreting the evidence}
+\paragraph{Background.} Integrate the scale factor with a tolerance much tighter than the particle evolution error and interpolate it with a tested monotone scheme. Compare $H(a)$ and $a(t)$ at tabulated points. A small background interpolation bias is coherent across every particle and can be more important than random particle noise.
+
+\paragraph{Growing mode.} The initial velocity must be derived from the continuity equation using the same normalization of $\delta$ and $\mathbf u$ as the code. Check the phase relation: a density maximum should have the expected convergent or divergent velocity pattern for the chosen mode. A wrong sign can still produce a growing-looking field over a short interval.
+
+\paragraph{Mesh force.} Compare the measured force transfer with the product of assignment, Laplacian, derivative, and interpolation symbols. This factorization predicts anisotropy and identifies whether the dominant error is density assignment or force differentiation. Deconvolution should be restricted to modes with adequate signal-to-noise.
+
+\paragraph{Power spectra.} State FFT normalization, shell binning, shot-noise treatment, and mode counts. Use multiple seeds to estimate sample variance. A spectrum ratio can hide a common normalization error; compare an absolute single-mode amplitude first.
+
+\paragraph{Halos.} Halo counts require a definition and resolution threshold. Compare two halo finders on a small snapshot and track objects that change classification. Do not interpret the low-mass cutoff as a physical feature until particle count, force softening, and mesh resolution have been tested.
+
+\paragraph{Finite volume.} Increasing box size changes the available long modes and may require changing the mesh to preserve short-scale resolution. Compare boxes at matched physical resolution and report both sample variance and computational cost. A single random realization cannot establish a universal spectrum.
+
+\paragraph{Extension.} Introduce a controlled nonzero cosmological constant and measure how the growth exponent departs from the matter-only value. Then add a second particle species or a bias model and test whether the diagnostic pipeline still separates background, force, and sampling effects.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{lll}
+\toprule
+Claim & Control & Evidence\\
+\midrule
+Correct expansion & analytic background & $a,H$ table\\
+Correct growth & single mode & slope/phase\\
+Correct force & Fourier mode & transfer function\\
+Reliable spectrum & seeds/window & mode variance\\
+Reliable halos & finder/resolution & catalogue comparison\\
+\bottomrule
+\end{tabular}
+\caption{Evidence for cosmological particle--mesh claims.}
+\end{table}
+
+\exercise{Check the phase relation between a growing density mode and its velocity field.}
+\exercise{Derive the predicted force transfer from assignment and finite-difference symbols.}
+\exercise{Estimate sample variance from the number of shell modes and compare with realizations.}
+\exercise{Choose a halo-resolution cut using particle count and force-softening tests.}
+
+\section{Graduate review}
+Derive the comoving equations, construct matched growing-mode initial conditions, calibrate a particle--mesh force, and define a power-spectrum estimator. Explain separately how box size, phases, shot noise, assignment, force stencil, and timestep affect the scientific conclusion.
+
+\section{Chapter synthesis worksheet}
+Record background parameters, box size, mesh, particle count, assignment rule, derivative symbol, timestep variable, initial-condition seed, and catalogue definition. For each spectrum or halo statistic, state its valid scale range and the separate source of sample variance. This prevents a plot from silently combining different numerical and statistical conventions.
+
+The final conclusion should distinguish linear-growth verification, nonlinear prediction, and catalogue-dependent measurement. A force transfer function can validate the mesh without validating a halo abundance. Use the hierarchy of claims to decide which additional simulation or observation would reduce the uncertainty.
+
+\section{Advanced extension: growth-rate inference}
+Treat the measured single-mode growth exponent as an inferred quantity. Fit it over several scale-factor windows and compare with the theoretical growth factor. Use a bootstrap over phases only when the phases represent independent realizations; do not bootstrap Fourier modes that share the same finite box as if they were independent observations. Report the covariance of growth estimates across modes.
+
+This turns a cosmological solver check into an inference problem and connects the chapter to the later Bayesian and uncertainty methods. The numerical model supplies the forward map from initial conditions to mode amplitudes, while the growth law is the reference prediction.
+
+\section{Worked solution framework}
+Separate the cosmological calculation into background, initial-condition, force, integrator, and statistic modules. Verify each module at its natural scale. A single end-to-end nonlinear spectrum cannot tell whether an error came from the scale-factor normalization, Fourier convention, mesh derivative, or halo finder.
+
+For every spectrum plot, list box size, mesh size, particle number, assignment shape, derivative symbol, shot-noise treatment, shell bins, number of modes, and random seed. For every halo plot, list finder, linking or overdensity parameter, particle cut, softening, and catalogue version. These are not implementation details; they define the observable.
+
+The most informative resolution study holds physical box and initial phases fixed while changing mesh and particles independently. A second study changes box size or phases to estimate sample variance. Mixing these studies produces an error bar with no clear interpretation.
+
+\section{Extended study notes}
+Cosmological simulations contain three coupled layers: background expansion, perturbation dynamics, and statistical estimation. Test them in that order. A correct nonlinear spectrum cannot compensate for an incorrect $a(t)$ table, and a correct force solver cannot compensate for unmatched growing-mode velocities.
+
+When comparing random realizations, preserve the phases if the purpose is a numerical-method comparison. When estimating sample variance, vary phases or boxes deliberately. These experiments should not be mixed in one error bar because they answer different questions.
+
+The power spectrum is a field statistic, while halo counts depend on a nonlinear object finder. A convergence statement for $P(k)$ does not imply convergence of the halo mass function. Use separate resolution criteria and state the scale range for each conclusion. Similarly, a correct two-point correlation at large scales says little about close-pair dynamics if force softening is unresolved.
+
+A useful final diagnostic is a dimensionless table containing $k\Delta x$, particle spacing divided by mesh spacing, force-softening divided by mean spacing, timestep in units of the dynamical time, and the number of particles per halo. This makes it possible to compare two simulations with different physical box sizes and units.
+
+\exercise{Derive the comoving equation from $\mathbf r=a\mathbf x$ and identify which terms disappear in a static universe.}
+\exercise{Explain why solving the $k=0$ Poisson mode is ill-posed in a periodic, background-subtracted box.}
+\project{Generate a controlled single-mode perturbation, evolve it in the linear regime, and measure the growth rate. Then compare particle--mesh and tree forces at the same scale.}

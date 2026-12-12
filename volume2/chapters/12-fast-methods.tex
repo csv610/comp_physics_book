@@ -1,0 +1,212 @@
+\chapter{Fast Multipole and Advanced Tree Methods}\label{ch:fmm}
+\furtherreading{The original fast-multipole construction is due to \cite{greengard1987}.}
+\learninggoals{Understand hierarchical interaction lists, estimate approximation error, compare treecodes with FMM, and benchmark crossover rather than assuming asymptotic complexity predicts practical speed.}
+\prerequisites{Multivariable calculus, tree data structures, complexity analysis, and numerical error measurement.}
+\pitfalls{Assuming asymptotic complexity predicts crossover, hiding near-field costs, and reporting mean force error while ignoring extreme percentiles.}
+
+\section{Hierarchical interactions}
+A pairwise kernel $K(x,y)$ costs $O(N^2)$ evaluations. A tree partitions sources and targets into spatial clusters. If two clusters are well separated, the interaction can be approximated by expansions. Barnes--Hut uses a source-cell multipole for each target; the fast multipole method (FMM) also clusters targets and translates multipole expansions into local expansions, reducing work to approximately $O(N)$ for fixed accuracy.
+
+For the Laplace kernel, a source cluster centered at $c$ can be expanded in powers of $|x-c|/|y-c|$ when the ratio is small. Truncation order $p$ and separation criterion determine error. Kernels with oscillations, such as Helmholtz, need expansions whose order grows with frequency and are therefore more demanding.
+
+\section{An FMM workflow}
+Build an adaptive tree, form leaf multipoles from particles, perform upward multipole-to-multipole translations, construct interaction lists, translate well-separated source multipoles to target locals, perform downward local-to-local translations, and evaluate near and far contributions. Near interactions remain direct. The implementation should expose expansion order and acceptance criteria so accuracy can be measured rather than hidden.
+
+Use direct summation on small random clouds as an oracle. Report relative force error percentiles, not only the mean: a few close or boundary particles may dominate the scientific observable. Tree build cost, memory, vectorization, and parallel scheduling determine the practical crossover.
+
+\diagnostic{For each accuracy setting, plot error versus time and memory. Repeat on clustered, uniform, and highly anisotropic particle distributions; an algorithm that scales well on a uniform cloud may fail on an adaptive one.}
+\section{Worked example: force-error calibration}
+Generate a fixed particle cloud and compute direct forces in double precision. For each opening angle or expansion order, compute the relative error for every target, then report the median, 95th percentile, and maximum. Choose parameters from the error percentile relevant to the observable: a global energy may tolerate a different tail error than a close-encounter trajectory.
+
+Separate tree construction, interaction traversal, and force evaluation in the timing. At small $N$, construction and memory allocation can dominate; at large $N$, traversal and communication dominate. Use the same particle ordering and hardware when comparing methods, and include preprocessing if a real application would pay for it.
+
+\section{Multipole expansions}
+For a source cluster centered at $c$, expand the potential of a distant target $x$ in moments of the source coordinates. The monopole term is total mass divided by distance; the dipole vanishes when the center is the center of mass. Quadrupole and higher terms describe anisotropy. The truncation error decreases with the ratio of cluster size to separation, but constants depend on the kernel and geometry.
+For a schematic Laplace expansion with cluster radius $a$ and separation $R>a$, the neglected tail has the geometric form
+\begin{equation}
+ |\mathcal E_p|\lesssim C\,\frac{(a/R)^{p+1}}{1-a/R},
+\end{equation}
+where $p$ is the retained order and $C$ depends on source strength and kernel normalization. This estimate is a design guide, not a replacement for a direct-summation error test.
+
+\section{Barnes--Hut versus FMM}
+Barnes--Hut traverses a source tree separately for each target and often costs $O(N\log N)$. FMM builds interaction lists between source and target boxes, allowing many targets to reuse a translated local expansion. Its near-linear complexity is obtained at a larger implementation and memory cost. The relevant comparison is error versus time for the particle distribution and accuracy range of the application.
+
+\section{Adaptive trees}
+An adaptive tree refines cells according to particle count, geometric variation, or an error estimator. Highly clustered data produce deep paths and load imbalance. Enforce minimum and maximum leaf sizes, test recursion depth, and handle coincident points explicitly. A breadth-first linearized tree can improve memory locality and parallel construction.
+
+\section{Kernel and boundary issues}
+Periodic gravitational and electrostatic kernels require Ewald sums, particle--mesh corrections, or periodic FMM variants. A free-space algorithm cannot be made periodic by wrapping coordinates alone. For screened kernels, the useful interaction radius changes with screening length. For oscillatory kernels, the separation criterion must include wavelength.
+
+\section{Error-controlled benchmark}
+For each $N$ and requested tolerance, compute direct forces on a fixed reference cloud. Choose tree parameters to meet the 50th and 95th percentile error targets. Time construction, near field, far field, and total execution separately. Repeat on uniform, clustered, and filamentary clouds. Plot the Pareto frontier of error versus time; a single timing point hides the central algorithmic tradeoff.
+
+\begin{lstlisting}[language=C++,caption={Barnes--Hut traversal sketch}]
+void accumulate(Node* node, Target target) {
+    double distance = norm(node->center - target.position);
+    if (node->is_leaf || node->size / distance < theta) {
+        target.acceleration += node->multipole.evaluate(target.position);
+        return;
+    }
+    for (Node* child : node->children)
+        if (child) accumulate(child, target);
+}
+\end{lstlisting}
+
+\exercise{Derive the monopole and dipole moments for a cluster and explain why choosing the center of mass removes the dipole.}
+\exercise{Measure tree error as a function of opening angle for a cluster with a strong quadrupole moment.}
+\exercise{Estimate the memory cost of storing monopole and quadrupole moments per node.}
+\exercise{Design a periodic test that exposes the error caused by incorrectly wrapping a free-space treecode.}
+
+\section{Translation operators}
+An FMM implementation typically uses particle-to-multipole, multipole-to-multipole, multipole-to-local, local-to-local, and local-to-particle operations. Each translation has truncation and roundoff error. Test translations on isolated clusters before composing the full algorithm. The expansion order needed for a target tolerance depends on the separation ratio; choose it adaptively only after measuring the error model.
+
+\section{Near-field corrections}
+The far-field expansion is invalid for nearby boxes. Interaction lists classify neighbors that must be evaluated directly or with a local representation. Double counting and omitted neighbors are common bugs. On a small tree, print interaction lists and compare the sum of near and far contributions with direct evaluation target by target.
+
+\section{Parallel trees}
+Distributed FMM requires tree construction, ownership of boxes, exchange of multipoles, and communication of local expansions. A replicated top tree simplifies implementation but limits memory and increases communication. Load balance should account for interaction-list work, not only particle count. Strong scaling often saturates when communication dominates.
+
+\section{Accuracy modes}
+A production code should expose an accuracy parameter with a documented relationship to measured force error. Do not promise a relative tolerance when the force can cross zero; use absolute and relative criteria appropriate to the application. Report error distributions and identify outliers near close encounters or domain boundaries.
+
+\section{Crossover analysis}
+The direct kernel has high arithmetic intensity and may outperform a hierarchical method at moderate $N$. A treecode reduces interactions but adds branch and memory overhead. FMM reduces asymptotic work but has expansion and translation constants. Benchmark all three with the same output accuracy, not the same nominal parameter.
+
+\section{Research directions}
+Fast methods extend beyond gravity: electrostatic, vortex, Stokes, boundary-integral, and kernel-summation problems use analogous hierarchies. Kernel-independent FMM replaces analytic expansions with interpolation or equivalent representations. The method choice depends on dimension, kernel smoothness, accuracy, geometry, and hardware.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{lll}
+\toprule
+Method & Work trend & Best use\\
+\midrule
+Direct & $N^2$ & reference/small $N$\\
+Treecode & near $N\log N$ & flexible moderate accuracy\\
+FMM & near $N$ & large $N$, fixed tolerance\\
+PM & mesh dependent & periodic smooth fields\\
+Hybrid & application dependent & mixed scales\\
+\bottomrule
+\end{tabular}
+\caption{Interaction methods and their practical roles.}
+\end{table}
+
+\exercise{Test each FMM translation separately against direct expansion evaluation.}
+\exercise{Print and inspect near-field interaction lists for a small adaptive tree.}
+\exercise{Measure the crossover at fixed 50th and 95th percentile force error.}
+\exercise{Compare replicated and distributed top-tree strategies in a simple cost model.}
+\project{Benchmark direct, Barnes--Hut, and FMM methods on three particle distributions and produce an error--time Pareto analysis.}
+
+\section{Worked problem 1: monopole error}
+Place equal-mass sources in a compact cluster and evaluate the potential at targets on a circle. Compare monopole and quadrupole approximations with direct evaluation as the target distance changes. Plot error against the separation ratio and identify the range in which the asymptotic estimate is useful.
+
+\section{Worked problem 2: opening criterion}
+For a fixed particle cloud, scan $\theta$ and record force error percentiles and traversal work. Repeat after moving one dense subcluster. A criterion calibrated on a uniform cloud can fail on clustered data. Choose parameters by the observable's tolerance rather than by a conventional value.
+
+\section{Worked problem 3: interaction lists}
+Build a small adaptive tree and print the near and far interaction lists for selected targets. Check that every source is included exactly once and that no far interaction violates the separation criterion. Compare the accumulated force with direct summation target by target.
+
+\section{Worked problem 4: FMM order}
+For a fixed tree and separation, increase expansion order $p$. Measure truncation error, roundoff floor, memory, and time. At high order, more terms can eventually worsen accuracy through cancellation and roundoff. Report the useful range rather than assuming monotonically decreasing error.
+
+\section{Worked problem 5: crossover}
+Run direct, tree, and FMM methods over a logarithmic sequence of $N$. For each method choose parameters to meet the same 95th-percentile force error. Plot total time, setup time, evaluation time, and memory. Identify the crossover separately for uniform and clustered clouds.
+
+\section{Hybrid field methods}
+A particle--mesh method handles long-range smooth fields efficiently while a tree or direct kernel resolves local interactions. A hybrid solver must avoid double counting and must match the mesh and local force at the splitting scale. Test the combined force on a Fourier mode and on a close pair.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{llll}
+\toprule
+Case & Reference & Diagnostic & Main variation\\
+\midrule
+Monopole & direct potential & asymptotic error & separation\\
+Tree & direct force & percentiles/work & $\theta$\\
+Lists & direct target & completeness & adaptive tree\\
+FMM & direct force & order/error & $p$\\
+Crossover & matched error & time/memory & $N$\\
+\bottomrule
+\end{tabular}
+\caption{A complete fast-methods sequence.}
+\end{table}
+
+\exercise{Derive the leading monopole error for a symmetric source cluster.}
+\exercise{Find a particle arrangement for which a fixed opening angle gives a large outlier error.}
+\exercise{Verify interaction-list completeness with a source-count invariant.}
+\exercise{Measure the roundoff floor as expansion order increases.}
+\project{Produce a fast-methods paper with direct references, calibrated tree/FMM parameters, three distributions, hybrid comparison, and an error--time Pareto frontier.}
+
+\section{Interpreting the evidence}
+\paragraph{Multipoles.} Centering at the center of mass removes the dipole moment, but not the quadrupole. A monopole approximation is reliable only when the source cluster is small compared with its separation and when the target observable is not dominated by a force outlier.
+
+\paragraph{Opening criteria.} A fixed geometric criterion is a proxy for truncation error. Calibrate it on the distribution and kernel of interest. An adaptive criterion based on estimated multipole magnitude can reduce work but must be validated against direct forces.
+
+\paragraph{Interaction lists.} Every source must be classified as near or far exactly once. A source that is omitted produces a systematic force bias; a source counted twice produces an error that may look like a normalization issue. Target-by-target list inspection is worthwhile on small trees.
+
+\paragraph{Expansion order.} Increasing order reduces truncation error until roundoff or translation error dominates. Choose order by measured error at the target separation, not by a universal table. The optimal order changes with requested tolerance and kernel.
+
+\paragraph{Crossover.} Compare methods at matched force-error percentile and include setup, memory, and communication. Direct summation is the reference and often the fastest at small $N$. FMM's asymptotic advantage appears only after its translation overhead is amortized.
+
+\paragraph{Hybrid methods.} A mesh handles smooth long-range modes; a local correction handles unresolved near interactions. The splitting kernel must be derived or calibrated so the two contributions do not double count. Test the combined force on both Fourier modes and close pairs.
+
+\paragraph{Extension.} Replace analytic multipoles with interpolation nodes in a kernel-independent method. Compare memory and accuracy with classical FMM on a smooth kernel. The experiment illustrates that the hierarchy is an algorithmic idea independent of one particular expansion.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{lll}
+\toprule
+Claim & Required check & Warning\\
+\midrule
+Expansion converges & order scan & roundoff floor\\
+Tree is accurate & direct percentiles & outliers\\
+Lists complete & source count & omission/double count\\
+FMM is faster & matched-error timing & setup hidden\\
+Hybrid is valid & mode/near tests & double counting\\
+\bottomrule
+\end{tabular}
+\caption{Fast-methods solution and review diagnostics.}
+\end{table}
+
+\exercise{Use multipole moments to predict the leading error of a symmetric cluster.}
+\exercise{Create a source-count invariant for interaction-list construction.}
+\exercise{Find the expansion order at which roundoff stops improving accuracy.}
+\exercise{Calibrate a hybrid mesh/local correction at the splitting wavenumber.}
+
+\section{Decision notebook}
+Choose the accuracy observable before selecting a tree opening angle or FMM order. For a force calculation, specify whether the criterion is mean, percentile, maximum, energy, or trajectory error. Different criteria produce different optimal parameters. Store direct reference forces for a small representative set so future changes can be checked.
+
+Benchmark setup and evaluation separately. If the tree is rebuilt every timestep in the application, include rebuild cost; if it is reused safely, document the validity criterion. Include memory because a method that fits only at small $N$ is not a practical alternative.
+
+For a hybrid solver, write the Fourier or spatial splitting explicitly. Verify that a uniform field, single Fourier mode, isolated close pair, and random cloud all receive the correct combined force. These tests cover complementary regimes and prevent a good average result from concealing a structural error.
+
+\exercise{Define an application-specific force-error criterion and justify it.}
+\exercise{Measure tree-rebuild cost as a fraction of a complete timestep.}
+\exercise{Write four unit tests for a hybrid mesh/local force.}
+
+\section{Extended study notes}
+The asymptotic complexity of a fast method is a statement at fixed accuracy and a specified kernel. It does not determine practical performance. Measure setup, memory, traversal, translation, communication, and output separately. The crossover may shift by orders of magnitude between uniform and clustered particle distributions.
+
+Error should be reported in the space relevant to the application. A small mean force error may conceal a large error in a rare close encounter. Conversely, a large pointwise error in a negligible region may have little effect on total energy. Report both pointwise percentiles and at least one observable error.
+
+A fast-method implementation is easier to trust when it has a direct reference at small size, a source-count invariant, a symmetry test, and an error-versus-parameter curve. These tests should run in continuous integration at small problem sizes. Scaling benchmarks belong in a separate suite but must use the same force-error validation.
+
+Hybrid methods require a clear splitting model. If a mesh force is corrected locally, show which modes are removed from the mesh and which are restored by the local kernel. Test a uniform field, a Fourier mode, and a close pair. Passing only a random cloud is insufficient.
+
+\exercise{Explain why a treecode can be $O(N\log N)$ while FMM is approximately $O(N)$, and why neither statement guarantees a faster run at small $N$.}
+\exercise{For a multipole truncated at order $p$, reason qualitatively about how doubling the separation changes the truncation error.}
+\project{For a fixed force-error target, benchmark direct, Barnes--Hut, and an FMM library or prototype over increasing $N$. Locate the crossover and document the particle distribution and hardware.}
+
+\section{Graduate review}
+Derive the role of multipole truncation and separation, calibrate tree or FMM parameters against direct forces, and compare methods at matched error and cost. Explain how clustered data, setup time, memory, near-field corrections, and observable choice alter the crossover.
+
+\section{Design exercise}
+Choose a kernel and three particle distributions. Before implementing the fast method, specify the direct reference, force-error percentile, observable tolerance, memory limit, and expected crossover. Calibrate parameters on one distribution and validate on the other two. A successful study explains not only which method wins, but why the winner changes with geometry or accuracy.
+
+\section{Chapter synthesis worksheet}
+State the kernel, boundary condition, particle distribution, direct reference, error percentile, approximation parameter, setup cost, memory, and hardware. Report near-field and far-field contributions separately. A fast method is acceptable only within a specified accuracy regime and observable.
+
+Include at least one pathological distribution and one small direct comparison. If a hybrid method is used, document the splitting and demonstrate that no interactions are omitted or double counted.
+
+\section{Advanced extension: observable-aware approximation}
+Choose an observable such as total energy or a far-field potential and calibrate the fast approximation directly against its error. Compare this with a pointwise force tolerance. The two parameter choices may differ because errors cancel or average in the observable. Pointwise safeguards are still needed for pathological targets.

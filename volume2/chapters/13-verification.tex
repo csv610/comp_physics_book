@@ -1,0 +1,192 @@
+\chapter{Verification, Validation, and Reproducibility}\label{ch:verification}
+\furtherreading{The terminology and evidence ladder follow \cite{roache1998}.}
+\learninggoals{Distinguish code correctness from model adequacy, design convergence evidence, test conservation and limiting cases, and package a result another researcher can inspect and rerun.}
+\prerequisites{Numerical methods, scientific programming, statistics, and the ability to interpret error norms.}
+\pitfalls{Calling residual reduction verification, fitting convergence outside the asymptotic regime, and treating reproducibility as identical floating-point bits.}
+
+\section{Three different claims}
+Verification asks whether the discrete equations and implementation are correct. Code verification checks logic; solution verification checks discretization and solver error. Validation asks whether the chosen equations describe the intended physical system and compares with independent data or benchmark experiments. Reproducibility asks whether the computational claim can be regenerated from archived inputs, code, environment, and analysis.
+
+\section{A verification ladder}
+Start with unit tests for indexing, shapes, boundary rows, random-number distributions, and conserved quantities. Use analytic solutions and manufactured solutions to measure order. Test limiting cases: zero source, uniform field, vanishing timestep, infinite conductivity, weak interaction, or a single particle. Compare an optimized implementation with a slow reference on the same input. Test failure modes intentionally: invalid dimensions, non-neutral periodic charge, and unstable timestep.
+
+Observed order is
+\begin{equation}
+ p=\frac{\log(E_h/E_{h/2})}{\log 2}.
+\end{equation}
+A credible convergence study varies one resolution parameter at a time, reaches the asymptotic regime, and reports norms and an observable. Solver tolerance should be tighter than discretization error. If stochastic particles or MCMC are involved, replicate seeds and report sampling uncertainty separately.
+
+\section{Validation and reproducibility}
+Validation data must be independent of parameter tuning. State measurement uncertainty, calibration, and the range over which the comparison is meaningful. A model can match one observable while missing another because of compensating errors. Archive input files, source revision, compiler and dependencies, platform, random seeds, raw outputs, plotting scripts, and a machine-readable summary of key results. Continuous integration should run small deterministic tests; larger validation cases belong in a versioned benchmark suite.
+
+\diagnostic{Maintain a claim--evidence table: each scientific claim names its observable, numerical error estimate, validation reference, and known limitations. This prevents a visually persuasive plot from carrying more certainty than the computation supports.}
+\section{Worked example: a convergence table}
+For a manufactured Poisson problem, create a table with $h$, unknown count, solver tolerance, residual norm, $L_2$ error, $L_\infty$ error, runtime, and observed order. Keep solver tolerance at least one decade below the expected discretization error. If the observed order is low, first check boundary treatment and derivative norms; do not immediately blame the compiler or floating-point precision.
+
+Verification evidence should be layered. A unit test can show that a stencil is assembled as intended, but only a solution test shows that the complete boundary-value problem converges. A validation comparison can show agreement with an experiment, but cannot distinguish compensating numerical and modelling errors without the earlier layers.
+
+\section{Reproducible release}
+Provide a clean checkout command, dependency versions, one small test command, one reproduction command, and a definition of expected numerical tolerance. Store metadata beside every output: source revision, compiler, platform, parameters, seed, and wall time. Containerization improves portability but does not replace archiving the input data and analysis code.
+
+\section{Manufactured solutions in detail}
+For a differential operator $\mathcal L$, choose a smooth field $u_{\rm ex}$, calculate $f=\mathcal L u_{\rm ex}$, and impose boundary data from $u_{\rm ex}$. The manufactured problem tests the complete implementation, including source assembly and boundary treatment. Use multiple fields: a polynomial may be represented exactly by a low-order stencil, while a trigonometric field probes a different part of the spectrum.
+
+\section{Validation hierarchy}
+Benchmark data should be independent of parameter calibration. Begin with a limiting case, then a canonical benchmark, then the application geometry. Validation uncertainty includes measurement error, parameter uncertainty, and numerical error; present them separately where possible.
+
+\section{Regression testing}
+Store small reference outputs with tolerances rather than requiring bitwise identity across platforms. Tests should cover normal operation, boundary cases, malformed inputs, and expected failures. A scientific regression test names the invariant or observable being protected.
+
+\section{Reproducible computational papers}
+The minimum archive contains source code, dependency manifests, input parameters, random seeds, raw outputs, analysis code, plots, and a README stating expected runtime and hardware. An immutable release identifier is preferable to an unversioned directory. Include a license and citation file.
+
+\begin{lstlisting}[language=C++,caption={A convergence-test record}]
+struct TestRecord {
+    int resolution;
+    double residual;
+    double l2_error;
+    double linf_error;
+    double runtime_seconds;
+    int iterations;
+};
+\end{lstlisting}
+
+\exercise{Construct two manufactured solutions for the same operator, one polynomial and one oscillatory, and explain which error modes each tests.}
+\exercise{Design a regression test for a periodic Poisson solver that checks neutrality and force normalization.}
+\exercise{Write a validation plan for a waveguide simulation with one analytic and one experimental benchmark.}
+\exercise{List the metadata needed to reproduce a stochastic inference figure six months later.}
+
+\section{Order studies that can fail}
+Observed order is meaningful only when the sequence of resolutions lies in the asymptotic regime. A coarse grid may be dominated by geometry error, an intermediate grid by discretization error, and a fine grid by roundoff or solver tolerance. Use at least three levels and inspect the error ratios rather than reporting a fit blindly. If refinement changes the qualitative solution, investigate stability before calculating an order.
+
+\section{Conservation and balance laws}
+For a semi-discrete system $\dot u=F(u)$, an invariant $I(u)$ satisfies $\nabla I\cdot F=0$. A discrete method may preserve it exactly, approximately, or not at all. Derive the expected balance law from the continuum equations and identify every numerical term that can change it: boundary flux, source, dissipation, filtering, and roundoff. Report the balance as a cumulative budget.
+
+\section{Independent implementations}
+Two implementations are not independent if they share the same discretization and the same indexing assumptions. Useful independence comes from changing the formulation: finite volume versus finite difference, direct sum versus mesh force, analytic integration versus a numerical solver, or a second language/library. Agreement is strongest when the implementations fail differently under deliberately wrong inputs.
+
+\section{Uncertainty in verification}
+A stochastic verification result needs a distribution of errors. Use independent seeds and estimate mean, variance, and quantiles. A deterministic tolerance should not be compared directly with a Monte Carlo standard error. For an inference algorithm, verify both algorithmic convergence and statistical calibration; a chain can be long but biased by an incorrect density.
+
+\section{Failure analysis}
+When a test fails, make a minimal reproducible case. Reduce dimension, remove physics, print a single stencil or interaction, and compare against a hand calculation. Classify the cause as model, discretization, solver, implementation, hardware, or analysis. Preserve the failing case as a regression test after fixing it.
+
+\section{Verification case study}
+Take a variable-coefficient Poisson solver and progress through a constant-coefficient manufactured solution, a variable smooth coefficient, a discontinuous interface, a mixed boundary case, and a Neumann nullspace case. At each step record which property is newly tested. This sequence demonstrates why a single smooth test cannot establish correctness for an application with interfaces and mixed boundaries.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{lll}
+\toprule
+Evidence & Question answered & Typical artifact\\
+\midrule
+Unit test & local logic? & assertion/test log\\
+Manufactured solution & discrete equation? & convergence table\\
+Limiting case & physical reduction? & benchmark plot\\
+Independent code & implementation bias? & cross-check\\
+Validation data & model adequacy? & uncertainty comparison\\
+\bottomrule
+\end{tabular}
+\caption{Evidence types should support different claims.}
+\end{table}
+
+\exercise{Create a three-level convergence study with a deliberate solver-tolerance plateau and identify it from the table.}
+\exercise{Write a cumulative energy budget for an FDTD or N-body simulation.}
+\exercise{Design an independent cross-check for a particle--mesh force.}
+\exercise{Turn a small failed boundary-condition case into a permanent regression test.}
+\project{Publish a verification and validation dossier for one solver, including claims, evidence, failure cases, uncertainty, and reproducibility commands.}
+
+\section{Worked case 1: manufactured elliptic problem}
+Choose a smooth exact field, derive source and boundary data, and solve at four resolutions. Include a convergence table with solver tolerance one decade below the fine-grid error. Repeat with a variable coefficient and a mixed boundary. The comparison demonstrates that a method can pass a constant-coefficient test while failing at a coefficient interface.
+
+\section{Worked case 2: conservation budget}
+For a closed FDTD cavity or N-body orbit, define kinetic, field, potential, and numerical work terms. Record each term at every output time and compute the cumulative imbalance. A plot of total energy alone cannot identify whether error came from a boundary flux, a source, or a time integrator.
+
+\section{Worked case 3: independent reference}
+Implement a slow direct method and compare it with an optimized method on small inputs. Use the same input and measure pointwise differences, not only aggregate observables. Deliberately perturb the optimized implementation with an indexing error and ensure the test detects it. This turns the reference into an active guard rather than a ceremonial comparison.
+
+\section{Worked case 4: stochastic calibration}
+Use a Gaussian linear state-space model whose Kalman posterior is analytic. Run an ensemble filter or MCMC algorithm on repeated synthetic data. Compare coverage, means, variances, and tail probabilities. A method that reproduces one posterior mean but gives incorrect coverage has not been verified statistically.
+
+\section{Worked case 5: reproducible release}
+Create a clean checkout or temporary directory, install the declared dependencies, run the smallest test, and regenerate one primary figure. Capture command output, revision, runtime, and platform. Repeat on a second machine or environment if possible. Differences must be classified as expected floating-point variation or a reproducibility failure.
+
+\section{Evidence matrix}
+For every scientific statement, name the numerical observable, error estimate, validation reference, and limitation. For example, “the growth rate is converged” requires a fit-window protocol, grid/timestep/particle studies, and uncertainty across seeds. “The model matches data” requires independent data and measurement uncertainty. This matrix should be included in the final report.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{llll}
+\toprule
+Case & Claim & Evidence & Failure response\\
+\midrule
+Manufactured & order & error table & inspect boundary\\
+Conservation & balance & budget plot & isolate flux/work\\
+Reference & implementation & pointwise diff & minimize case\\
+Calibration & uncertainty & coverage & inspect sampler/filter\\
+Release & reproducibility & clean rerun & archive environment\\
+\bottomrule
+\end{tabular}
+\caption{Worked verification and validation cases.}
+\end{table}
+
+\exercise{Create an evidence matrix for a PIC instability claim.}
+\exercise{Design a conservation budget that separates physical dissipation from numerical loss.}
+\exercise{Write a reference comparison that can detect a one-cell indexing shift.}
+\exercise{Perform a clean reproduction from an archived input file and record every environment detail.}
+\project{Produce a verification dossier with five worked cases, a claim--evidence matrix, and a reproducible release archive.}
+
+\section{Interpreting the evidence}
+\paragraph{Manufactured solutions.} A convergence table should identify the norm, boundary treatment, solver tolerance, and observed order. Use more than one exact field because a polynomial can accidentally hide an error. For interface problems, report flux and integrated observables in addition to pointwise error.
+
+\paragraph{Conservation.} A balance law is a diagnostic only when every source, boundary, and dissipative contribution is included with a sign convention. Write the budget symbolically first, then implement each term. A residual in the balance is not automatically numerical error; it may indicate omitted physics or a measurement-window mismatch.
+
+\paragraph{Independent references.} A slow reference should be simple enough to audit. It need not scale, but it must use the same units and physical boundary conditions. Compare on a tiny case and inspect individual entries or particles. Aggregate agreement alone can hide compensating errors.
+
+\paragraph{Statistical verification.} For random algorithms, repeat the entire pipeline, including initialization and analysis. Use coverage and calibration tests rather than one sample trajectory. A Monte Carlo standard error quantifies sampling variation but not a biased estimator.
+
+\paragraph{Reproducibility.} A README that says “run the code” is insufficient. State the command, inputs, expected outputs, tolerance, runtime, and environment. Test the instructions in a clean directory. Archive raw outputs when regeneration is expensive or random libraries may change.
+
+\paragraph{Failure reports.} The most valuable failure report includes a minimal input, expected behavior, actual behavior, and the first diagnostic that diverged. Keep the test after fixing the bug. Classify whether the fix changes the numerical method or only the implementation.
+
+\paragraph{Extension.} Build a claim--evidence matrix for one chapter project and ask a second reader to identify unsupported claims. This transforms verification from a final checkbox into an argument structure for the whole paper.
+
+\exercise{Write a complete balance-law table for a closed cavity, including boundary flux and source terms.}
+\exercise{Design an independent reference that tests a tree force implementation.}
+\exercise{Create a statistical coverage test for a one-dimensional posterior.}
+\exercise{Turn a hypothetical reproducibility failure into a regression test and archive protocol.}
+
+\section{Extended study notes}
+Verification is strongest when evidence is redundant in formulation but not redundant in assumptions. A second implementation that copies the first indexing pattern is not independent. Change discretization, solver, language, or physical reduction and compare on a problem where both are valid.
+
+Validation should be stratified by regime. Agreement in a weak-field limit does not validate a strong-field application, and agreement for one observable does not validate a second. State which variables and regimes are covered by the benchmark and which are extrapolations.
+
+Reproducibility has levels: rerunning the same code, reproducing the same numerical output on another platform, reproducing the same statistical distribution, and reproducing the scientific conclusion under a reimplementation. Name the level claimed by the project and provide evidence at that level.
+
+Failure reports should be retained as first-class artifacts. A limitation that is known and quantified is more trustworthy than a polished result with hidden instability. Include the parameter range where the method fails and the mitigation or alternative method.
+
+\exercise{Design a manufactured-solution test for a variable-coefficient diffusion equation and list the boundary and source terms required.}
+\exercise{Give three reasons two bitwise-different parallel runs can still be scientifically equivalent, and two reasons they may not be.}
+\project{Create a minimal reproducibility capsule for one earlier project. A fresh environment should run one command, produce a figure, and print the revision, parameters, seed, error, and runtime.}
+
+\section{Graduate review}
+For a scientific claim, identify the model, discrete equations, solver, observable, reference, convergence evidence, validation data, uncertainty, and limitation. Explain why unit tests, manufactured solutions, conservation, validation, and reproducibility support different claims and cannot replace one another.
+
+\section{Design exercise}
+Select one claim from an earlier chapter and build its evidence matrix from scratch. Include one test that could pass despite a wrong model, one independent test, one validation datum, and one known failure regime. Ask what evidence would be necessary to change the claim and archive the answer beside the code.
+
+\section{Decision notebook}
+Maintain a table with columns for claim, model assumption, numerical method, test, observable, tolerance, validation source, and limitation. Update it as the project changes. This forces a distinction between a test that checks code and evidence that supports a scientific claim.
+
+For each convergence result, archive raw resolution data and the script that computes the order. For each stochastic result, archive seeds and unprocessed samples. For each performance result, archive hardware and build metadata. Derived plots without these inputs are not enough for future verification.
+
+\exercise{Create a claim--evidence table for an inverse or PIC project.}
+\exercise{List the raw artifacts required to regenerate one convergence plot.}
+
+\section{Chapter synthesis worksheet}
+For each claim, fill in model, discretization, solver, observable, reference, convergence evidence, validation source, uncertainty, and limitation. Archive the raw data behind tables and figures. A green test suite proves only the tests it contains; the claim--evidence matrix shows whether the scientific conclusion is covered.
+
+The final release should pass a clean-checkout test and include a known failure case. Reproducibility is stronger when another implementation or formulation reaches the same observable within a stated tolerance.
+
+\section{Advanced extension: uncertainty-aware verification}
+When a stochastic solver is verified against a reference, compare distributions of errors rather than a single realization. When a deterministic solver is used inside an inference loop, propagate discretization differences to posterior or predictive summaries. A forward convergence result is not automatically a posterior convergence result; the quantity of interest may amplify small forward errors.

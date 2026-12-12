@@ -1,0 +1,23 @@
+\chapter{Two- and Three-Dimensional Vortex Methods}
+\prerequisites{Vector calculus, fluid mechanics, Biot--Savart law, ODEs, and Chapters 5, 6, and 9.}
+\learninggoals{You should be able to derive regularized vortex velocities, distinguish two-dimensional transport from three-dimensional stretching, model diffusion and shedding, and validate accelerated interactions.}
+\section{Vorticity dynamics}
+The vorticity equation is $\omega_t+(u\cdot\nabla)\omega=(\omega\cdot\nabla)u+\nu\nabla^2\omega$. The stretching term vanishes in two dimensions and is central in three dimensions.
+Vorticity is generated at solid boundaries when the no-slip condition and viscous stresses are represented. In an inviscid exterior method, impermeability can be enforced while boundary layers are modeled indirectly through shedding or a separate viscous model. Circulation is constrained by Kelvin's theorem only under its stated assumptions; discrete shedding must respect the corresponding global balance.
+\section{Two dimensions}
+Vortex blobs with regularized Biot--Savart kernels model the wake behind a cylinder. Surface panels enforce impermeability and controlled shedding creates a discrete wake.
+For a point vortex of strength $\Gamma$, the planar velocity is proportional to $\Gamma\,\hat z\times(r-r_j)/|r-r_j|^2$. A blob replaces the singular denominator by a core scale $\delta$, making particle motion finite but introducing a resolution parameter. The wake should be convected with the total velocity, including the freestream, body-induced velocity, and all other vortices.
+\section{Three dimensions}
+Vortex particles carry vector vorticity and move with the induced velocity. Stretching, diffusion, surface discretization, and particle redistribution are required for a sphere wake.
+In three dimensions, stretching changes both magnitude and direction of vorticity. A particle method must approximate the velocity gradient as well as the velocity. Diffusion can be represented by random walks, core spreading, or remeshing; each has a different bias and timestep restriction. Particle redistribution should preserve circulation and avoid creating artificial small-scale noise.
+\section{Efficiency and diagnostics}
+Direct interactions are retained for validation; treecodes accelerate far-field evaluation. Measure circulation, lift, drag, wake frequency, force spectra, and resolution sensitivity.
+The regularization radius, particle spacing, shedding interval, and tree opening angle jointly determine accuracy. Converge one parameter at a time against a direct calculation or a benchmark, then repeat with a smaller core. Wake-frequency peaks should be compared after transients, and force histories should include the same filtering and sampling interval in every resolution.
+\project{Compare direct and treecode velocity fields for a cylinder wake and quantify the error introduced by the opening angle.}
+\section{Biot--Savart, diffusion, and boundary coupling}
+In three dimensions the induced velocity follows the Biot--Savart law, while a particle blob regularizes the singular kernel. Boundary panels enforce normal velocity but not automatically no slip. Vorticity shedding supplies the missing circulation and must satisfy a discrete Kelvin balance. Diffusion can use core spreading, remeshing, or random walks; stretching requires an approximation to the velocity gradient. Converge core radius, particle spacing, shedding interval, and tree opening angle separately.
+The listing is a two-particle regularized Biot--Savart test. A wake solver must add advection, shedding, diffusion, and boundary coupling before aerodynamic coefficients are interpreted.
+\lstinputlisting{code/cpp23/vortex.cpp}
+\chaptersummary{Vortex methods replace a continuous vorticity field with particles or panels. Core size, particle spacing, shedding, stretching, diffusion, boundary treatment, and far-field approximation must be converged together.}
+\studentguide{vorticity}{Vorticity is a compact way to understand circulation, wakes, and rotational fluid structure.}{A particle picture is not automatically a physical model; regularization and redistribution add numerical assumptions.}{What information is lost when a continuous vorticity field becomes particles?}
+\chapterlaboratory{vortical flow}{vortex particles and circulation}{regularized Biot--Savart evaluation}{wake forces and spectra}

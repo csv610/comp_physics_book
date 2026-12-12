@@ -1,0 +1,21 @@
+\chapter{Computational Quantum Mechanics}
+\prerequisites{Complex linear algebra, differential equations, Fourier transforms, and basic quantum mechanics.}
+\learninggoals{You should be able to discretize a Hermitian Hamiltonian, solve stationary states, propagate a wavefunction unitarily, and distinguish reflection, transmission, and boundary loss.}
+\section{Stationary states}
+The one-dimensional Schrodinger equation becomes a sparse eigenvalue problem after finite-difference discretization. Boundary conditions and domain truncation are part of the physical approximation.
+For $-\hbar^2\psi''/(2m)+V\psi=E\psi$, a centered stencil gives a tridiagonal kinetic operator. Hard-wall boundaries impose $\psi=0$ at the endpoints; a finite computational domain approximates an open problem only when the wavefunction is negligible there. Normalize eigenvectors with the discrete quadrature rule and check their orthogonality under grid refinement.
+The variational principle gives a useful sanity check: the ground-state energy of a Hermitian Hamiltonian is no larger than the expectation value of any normalized trial state. Symmetric potentials should produce even and odd eigenfunctions, and the number of interior nodes increases with the state index in one dimension.
+\section{Time dependence}
+Wave packets can be propagated with Crank--Nicolson or split-operator methods. Unitarity, probability conservation, and dispersion provide strong tests.
+Crank--Nicolson solves $(I+i\Delta t H/2\hbar)\psi^{n+1}=(I-i\Delta t H/2\hbar)\psi^n$ and is norm-preserving for a time-independent Hermitian $H$. Split-operator propagation factors the kinetic and potential exponentials and is efficient with FFTs, but periodic FFT boundaries can cause wraparound. Use absorbing layers or a domain large enough that reflected packets do not contaminate the measurement.
+\section{Applications}
+Solve the harmonic oscillator, finite wells, tunneling barriers, and wave-packet scattering. Compare numerical eigenvalues with known spectra.
+For the harmonic oscillator, compare $E_n=\hbar\omega(n+1/2)$ and inspect the parity and node count. In tunneling, distinguish transmission through the barrier from loss at an absorbing boundary. Report grid spacing, timestep, domain length, and the probability flux used to define transmission rather than relying only on a snapshot.
+\exercise{Study how the computed tunneling probability changes with barrier width and grid spacing.}
+\section{Hermiticity, observables, and boundaries}
+With $\langle\phi,\psi\rangle=\int\phi^*\psi\,dx$, a closed-system Hamiltonian must be Hermitian so energies are real and evolution is unitary. Discrete boundary rows must preserve that symmetry. Expectation values, variances, probability current, and overlaps are observables; eigenvalue residuals and norm drift are numerical diagnostics. Absorbing layers intentionally make the operator non-Hermitian and must be distinguished from physical loss.
+The listing checks normalization and the infinite-well reference energy; it is not a substitute for the sparse eigensolver or wave-packet propagator.
+\lstinputlisting{code/cpp23/quantum.cpp}
+\chaptersummary{The Hamiltonian must remain Hermitian for closed-system unitary evolution. Grid truncation, boundary conditions, eigenvalue residuals, norm conservation, dispersion, and flux are the central numerical checks.}
+\studentguide{wavefunctions}{Computational quantum mechanics makes abstract amplitudes measurable through norms, expectations, currents, and spectra.}{A visually plausible wave packet can still lose probability or reflect from an artificial boundary. Monitor norm and flux.}{What does a complex-valued numerical state represent physically?}
+\chapterlaboratory{wave mechanics}{complex amplitudes and probability density}{unitary propagation}{norm and flux}

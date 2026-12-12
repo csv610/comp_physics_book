@@ -1,0 +1,230 @@
+\chapter{Uncertainty Quantification}\label{ch:uq}
+\furtherreading{Related Bayesian and uncertainty perspectives appear in \cite{gelman2013,stuart2010}.}
+\learninggoals{Separate uncertainty sources, propagate them through a simulator, estimate sensitivities, and decide when a surrogate is accurate enough for the question being asked.}
+\prerequisites{Probability, statistics, numerical experiments, and regression.}
+\pitfalls{Combining bias and sampling error into one unexplained bar, validating a surrogate on training data, and extrapolating a tail probability beyond the design.}
+
+\section{A hierarchy of uncertainty}
+Aleatory uncertainty describes variability represented by a probability model; epistemic uncertainty describes incomplete knowledge. In computational physics also distinguish parameter uncertainty, measurement noise, initial-condition uncertainty, discretization error, and model discrepancy. Combining them into one error bar can be useful for prediction but hides which experiment would reduce uncertainty.
+
+Let $Y=Q(M)$ be an observable of uncertain input $M$. Monte Carlo estimates $\mathbb E[Y]$ with standard error $s_Y/\sqrt N$ under independent samples. This sampling error is not the same as discretization bias. Use common random numbers when comparing two models, and report confidence intervals for Monte Carlo estimates.
+
+\section{Surrogates and polynomial chaos}
+If $Q(\boldsymbol\xi)$ is smooth in standardized random variables, approximate it by orthogonal polynomials, $Q\approx\sum_{\alpha}c_\alpha\Psi_\alpha(\boldsymbol\xi)$. Coefficients can be obtained by projection or regression. A sparse basis is essential as dimension grows; validate on independent samples and monitor the condition number of the regression matrix. Sparse grids exploit smoothness but degrade for discontinuities and high effective dimension.
+
+Low-rank approximations are useful for fields. A snapshot matrix $X$ can be decomposed by SVD; retaining modes whose singular values capture a chosen energy fraction yields a reduced model, but the retained energy is not automatically an observable error bound.
+
+\section{Sensitivity}
+Variance-based Sobol indices decompose $\operatorname{Var}(Y)$ into main and interaction effects. Derivative-based measures use $\nabla_MQ$ and are efficient when adjoints or automatic differentiation are available. Global rankings depend on the input distribution and output functional; state both. A parameter with low sensitivity for one output may dominate another.
+
+\diagnostic{Increase sample count, vary the surrogate basis, and repeat with a second sampling design. A narrow confidence interval around a biased surrogate is still misleading. Compare surrogate and full-model outputs pointwise on a held-out set.}
+\section{Worked example: uncertain oscillator}
+Consider $m\ddot x+c\dot x+kx=f$ with uncertain $k$ and $c$. Define the output as the maximum displacement over a fixed time window. A first-order sensitivity estimate is $\operatorname{Var}(Y)\approx\nabla Q^T C_M\nabla Q$ and is useful only when the map is close to linear over the input range. Compare it with Monte Carlo; disagreement is evidence of nonlinearity or interaction.
+
+Use nested sampling when estimating a variance decomposition: the same outer samples must be reused across conditional estimates to reduce estimator noise. Report both the number of full solves and the confidence interval of each index. If the output has discontinuities, replace polynomial chaos with stratified or quasi-random sampling and validate convergence empirically.
+
+\section{Model discrepancy}
+If data are used, write $d=Q(M)+\delta_{\rm model}+\eta$ rather than silently inflating measurement noise. A discrepancy term can be correlated in space or time and may be confounded with parameters. Calibration that ignores this confounding often produces narrow but overconfident parameter intervals.
+
+\section{Probability models for inputs}
+An uncertainty analysis begins with a joint input distribution, not a list of independent ranges. Correlated geometry parameters require a covariance or a copula; physical constraints may require truncated distributions. Transform uncertain dimensional inputs to standardized variables only after recording the original units and correlations. A sensitivity index is conditional on this distribution and cannot be transferred unchanged to a different experiment.
+
+\section{Monte Carlo estimators}
+For independent samples $Y_r$, the sample mean and variance are
+\begin{equation}
+\widehat\mu_N=\frac1N\sum_{r=1}^NY_r,\qquad
+\widehat\sigma_N^2=\frac1{N-1}\sum_{r=1}^N(Y_r-\widehat\mu_N)^2.
+\end{equation}
+The central limit approximation gives $\widehat\mu_N\pm1.96\widehat\sigma_N/\sqrt N$ for a nominal 95 percent interval when the output is sufficiently regular. Heavy tails, rare events, and correlated samples require specialized estimators or substantially more samples. Plot estimates versus $N$ on log axes to distinguish random fluctuation from convergence.
+
+\section{Polynomial chaos construction}
+Choose polynomials orthogonal under the input density: Hermite for Gaussian variables, Legendre for uniform variables, and Jacobi families for beta variables. A total-degree basis in $d$ variables has $\binom{d+p}{p}$ terms, which grows rapidly. Regression requires more model evaluations than basis terms and a design with good conditioning. Use cross-validation and an independent test set; an excellent training fit can coexist with catastrophic extrapolation.
+
+Once coefficients are known, the mean is the constant coefficient and the variance is the sum of squared nonconstant coefficients under an orthonormal basis. This makes sensitivity calculations cheap, but only after the surrogate has passed an output-specific validation test.
+
+\section{Global sensitivity}
+For inputs $M=(M_1,\ldots,M_d)$, the first-order Sobol index is
+\begin{equation}
+S_i=\frac{\operatorname{Var}_{M_i}\{\mathbb E[Y\mid M_i]\}}{\operatorname{Var}(Y)}.
+\end{equation}
+The total index includes all interactions involving $M_i$. Saltelli-type estimators reuse two sample matrices and require careful pairing; randomizing the rows and checking convergence is part of the calculation. Derivative-based global sensitivity measures are cheaper when an adjoint is available but summarize local gradients over the input measure.
+
+\section{Worked uncertainty campaign}
+For an uncertain waveguide, sample permittivity, source frequency, and wall roughness. Define transmission at a selected output plane and also define a failure event such as transmission below a threshold. Estimate mean, variance, a 95 percent interval, and failure probability. Use common random numbers when comparing two designs and report the confidence interval of the difference, not just two separate intervals.
+
+\begin{lstlisting}[language=C++,caption={Streaming Monte Carlo statistics}]
+double mean = 0.0, m2 = 0.0;
+for (long n = 1; n <= samples; ++n) {
+    Input u = draw_input(rng);
+    double y = solve_model(u);
+    double delta = y - mean;
+    mean += delta / n;
+    m2 += delta * (y - mean);
+}
+double variance = m2 / (samples - 1);
+\end{lstlisting}
+
+\exercise{Derive the variance of the sample mean under independent samples and explain how autocorrelation changes it.}
+\exercise{Construct a two-input polynomial chaos basis and calculate its mean and variance from orthonormal coefficients.}
+\exercise{Estimate a probability of failure near $10^{-3}$ and compare crude Monte Carlo with importance sampling.}
+\exercise{Perform a Sobol analysis for a nonlinear oscillator and compare rankings for peak displacement and final energy.}
+
+\section{Rare events}
+Failure probabilities can be too small for crude Monte Carlo. Importance sampling changes the sampling distribution and reweights each realization by the likelihood ratio. The proposal must place enough mass in the failure region without creating enormous weight variance. Validate the estimator on a case with known probability before applying it to a costly simulator.
+
+\section{Quasi-Monte Carlo}
+Low-discrepancy sequences fill the input domain more uniformly than pseudorandom points for smooth integrands. They are deterministic, so ordinary independent-sample confidence intervals do not apply directly. Randomized digital shifts or scrambles provide replicates for uncertainty estimates. Compare convergence against pseudorandom sampling for the same number of model evaluations.
+
+\section{Multilevel methods}
+If simulations are available at a hierarchy of resolutions, write
+\begin{equation}
+\mathbb E[Q_L]=\mathbb E[Q_0]+\sum_{\ell=1}^L
+\mathbb E[Q_\ell-Q_{\ell-1}].
+\end{equation}
+The differences often have smaller variance than the fine output, allowing many cheap coarse samples and fewer expensive fine samples. The coupling between levels matters; independent levels lose much of the variance reduction.
+
+\section{Sensitivity with adjoints}
+For a scalar output $Q(u(M),M)$ governed by $R(u,M)=0$, differentiate the residual and introduce an adjoint variable $\lambda$ satisfying $R_u^T\lambda=Q_u^T$. Then
+\begin{equation}
+\frac{\mathrm dQ}{\mathrm dM}=Q_M-\lambda^TR_M.
+\end{equation}
+One adjoint solve can provide gradients with respect to many parameters. Verify the implementation with directional finite differences and include solver tolerance in the derivative test.
+
+\section{Decision-focused UQ}
+The most useful output may be a probability of exceeding a threshold, an optimal design, or the expected value of information from a measurement. Propagate uncertainty through the decision rule itself. Mean and variance of a physical quantity can be insufficient when a nonlinear threshold makes the decision sensitive to a small tail.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{lll}
+\toprule
+Method & Advantage & Main caution\\
+\midrule
+Monte Carlo & robust & expensive\\
+QMC & uniform coverage & nonstandard errors\\
+Polynomial chaos & fast smooth maps & dimension/regularity\\
+Multilevel & cheap hierarchy & coupling required\\
+Adjoint & many gradients & derivative implementation\\
+\bottomrule
+\end{tabular}
+\caption{Uncertainty-propagation choices.}
+\end{table}
+
+\exercise{Derive the importance-sampling estimator and identify the source of weight variance.}
+\exercise{Compare randomized QMC and Monte Carlo on a two-dimensional nonlinear integral.}
+\exercise{Construct coupled coarse and fine simulations for a wave equation and estimate variance reduction.}
+\exercise{Verify an adjoint gradient with a directional finite-difference test.}
+\project{Perform decision-focused UQ for a thresholded waveguide or oscillator output, comparing crude Monte Carlo with one accelerated method.}
+
+\section{Worked problem 1: uncertain oscillator}
+Let stiffness and damping be uncertain with a specified joint distribution. Compute peak displacement and time-integrated energy. Compare linearized covariance propagation with Monte Carlo. Plot the output distribution rather than only its mean and standard deviation; nonlinear resonance can produce skewness and multiple regimes.
+
+\section{Worked problem 2: polynomial surrogate}
+Fit a total-degree polynomial chaos expansion to the oscillator output. Increase degree and training size independently. Report validation error, coefficient decay, mean, variance, and tail quantiles. A surrogate that predicts the mean well may still miss a tail event because tails depend on small regions of input space.
+
+\section{Worked problem 3: global sensitivity}
+Use a Saltelli design to estimate first-order and total Sobol indices for peak displacement and final energy. Repeat with correlated input parameters using a sampling method that preserves the joint distribution. Explain why rankings change when the output or input dependence changes.
+
+\section{Worked problem 4: rare failure}
+Define failure as a maximum field exceeding a threshold. Compare crude Monte Carlo with importance sampling or subset simulation. Verify the rare-event method on a low-dimensional problem with an analytic failure probability. Report effective sample size of weighted samples and sensitivity to the proposal distribution.
+
+\section{Worked problem 5: multilevel estimator}
+Use coarse, medium, and fine meshes for a wave or field problem. Couple the same random input across levels and estimate the mean using level differences. Compare variance and cost with independent Monte Carlo at the finest level. The coupling is part of the estimator and must be documented.
+
+\section{Uncertainty reporting}
+Use separate columns for input uncertainty, sampling error, numerical discretization, and model discrepancy. If a surrogate is used, include validation error in the final decision uncertainty. For a probability, state the event definition, sampling method, number of full solves, and confidence or credible interval.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{llll}
+\toprule
+Case & Output & Method & Main check\\
+\midrule
+Oscillator & peak/energy & Monte Carlo & nonlinear shape\\
+Surrogate & moments/tails & chaos & held-out error\\
+Sensitivity & indices & Sobol & input dependence\\
+Failure & probability & importance & weights\\
+Multilevel & mean & coupled levels & variance/cost\\
+\bottomrule
+\end{tabular}
+\caption{A complete uncertainty-quantification sequence.}
+\end{table}
+
+\exercise{Propagate a correlated Gaussian input through a nonlinear scalar map and compare linearization with Monte Carlo.}
+\exercise{Use validation error to decide whether a polynomial surrogate can support a tail probability.}
+\exercise{Estimate Sobol indices for two different observables and explain changed rankings.}
+\exercise{Diagnose high-variance importance weights and redesign the proposal.}
+\project{Write a decision-focused UQ report with five cases, an uncertainty budget, held-out surrogate validation, and a rare-event check.}
+
+\section{Interpreting the evidence}
+\paragraph{Input dependence.} A sensitivity ranking assumes a joint input distribution. If two material parameters are correlated, independent Sobol indices can be physically meaningless. Transform a correlated Gaussian or use a copula, and state whether the analysis is conditional or marginal.
+
+\paragraph{Surrogate validation.} Validate the quantity used for the decision. A low global relative error does not guarantee accurate threshold probability. Include a scatter plot of surrogate versus full output, a histogram of errors, and a separate validation set concentrated near the decision boundary.
+
+\paragraph{Rare events.} Importance weights should be inspected for concentration. The effective sample size of weighted samples can be much smaller than the number of model evaluations. A proposal that misses the failure region produces a confidently wrong estimate; test it on an analytic rare-event problem first.
+
+\paragraph{Multilevel.} Level differences should have lower variance and a predictable cost relation. If the coarse and fine simulations use unrelated random inputs, the estimator loses coupling benefits. Verify variance reduction empirically and include the cost of generating both levels.
+
+\paragraph{Adjoints.} An adjoint gradient is valuable only when its implementation is correct. Compare with finite differences at several step sizes and with automatic differentiation or a second implementation on a small problem. Include forward-solver tolerance in the test because an inaccurate state produces an inaccurate gradient.
+
+\paragraph{Decision outputs.} Propagate uncertainty through the actual threshold, ranking, or optimization rule. Reporting mean and variance of an intermediate field can miss a rare but important failure event. If the decision is unstable under plausible input distributions, the correct conclusion may be that more information is needed.
+
+\paragraph{Extension.} Combine a surrogate with active learning: add full-model evaluations where validation error or decision uncertainty is largest. Stop when the decision, not merely the surrogate norm, is stable under further samples.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{lll}
+\toprule
+Question & Diagnostic & Failure\\
+\midrule
+Are inputs physical? & joint distribution & false independence\\
+Is surrogate useful? & held-out decision error & tail bias\\
+Are rare events sampled? & weight ESS & proposal miss\\
+Does multilevel help? & coupled variance & weak coupling\\
+Is gradient correct? & directional test & adjoint bug\\
+\bottomrule
+\end{tabular}
+\caption{UQ solution and review diagnostics.}
+\end{table}
+
+\exercise{Construct a correlated-input sensitivity analysis and compare it with an independent-input analysis.}
+
+\section{Decision notebook}
+Begin a UQ notebook by writing the input table: name, units, distribution, bounds, correlations, source, and whether the uncertainty is aleatory or epistemic. Next write the output table: observable, numerical solver, resolution, and decision threshold. This simple separation prevents an input range from being mistaken for a probability distribution and prevents a surrogate error from being mistaken for physical uncertainty.
+
+For every accelerated method, retain a small full-model validation set that is never used to tune the surrogate, importance proposal, or active-learning rule. The validation set should include ordinary points and points near the decision boundary. If a tail event is important, deliberately oversample that region for validation and state the sampling design.
+
+Use a variance budget to decide what improvement is worthwhile. If sampling variance dominates, more samples or a better design may help. If discretization bias dominates, more samples only produce a narrower interval around the wrong value. If model discrepancy dominates, a better numerical solver may not reduce predictive uncertainty at all.
+
+\exercise{Build an input table and classify each uncertainty source.}
+\exercise{Design a validation set concentrated near a nonlinear failure boundary.}
+\exercise{Construct a variance budget and choose the most efficient next improvement.}
+\exercise{Use decision-boundary validation to reject an inaccurate surrogate with good mean error.}
+\exercise{Calculate weighted effective sample size for an importance-sampling output.}
+\exercise{Design an active-learning rule based on decision uncertainty.}
+
+\section{Graduate review}
+Separate input, model, discretization, and sampling uncertainty; propagate them to a decision-relevant output; and validate any surrogate or accelerated estimator on independent full-model cases. Explain why a narrow Monte Carlo interval can still be misleading when the forward model is biased.
+
+\section{Design exercise}
+Choose a threshold decision and construct an uncertainty budget before simulation. Allocate a fixed model-evaluation budget among pilot, surrogate training, full-model validation, and repeated seeds. Predict which allocation will reduce decision uncertainty most, then test the prediction. Report not only the final probability but also how it changes when each uncertainty source is removed.
+
+\section{Chapter synthesis worksheet}
+For every uncertainty result, list input distributions and correlations, output definition, full-model resolution, sampling design, surrogate construction, validation set, and interval definition. State whether the uncertainty is aleatory, epistemic, numerical, or statistical. The final decision should be repeated with each major uncertainty source removed or fixed to show its influence.
+
+If a surrogate, multilevel, adjoint, or rare-event method is used, provide a full-model audit on the decision region. The accuracy requirement belongs to the decision, not to a generic $L_2$ surrogate norm.
+
+\section{Advanced extension: multifidelity design}
+Suppose a cheap coarse model and an expensive fine model are available. Fit a correction from coarse to fine outputs using shared input points, then allocate new fine simulations where the correction uncertainty affects the decision. Compare this strategy with using the fine model alone at the same budget. The experiment should report full-model count, surrogate validation, and decision stability.
+
+\section{Extended study notes}
+Uncertainty propagation is an argument about a specific output, input distribution, and computational approximation. Repeat the analysis when the output changes from a mean field to a threshold event; the dominant input and the useful numerical method can change completely. The report should make this dependence explicit.
+
+Surrogate models are scientific models with their own validation domain. Store the training design, basis, regression regularization, and validation design. If the surrogate is used for optimization, validate near the proposed optimum and near the decision boundary. A global error statistic is not sufficient.
+
+When numerical discretization is uncertain, either refine the simulator inside the uncertainty analysis or build a discrepancy model that represents the unresolved scale. Do not treat a deterministic mesh bias as a random parameter unless the model for that uncertainty is justified. The distinction affects both intervals and sensitivity rankings.
+
+For rare events, a stable estimate requires the sampling design to explore the event boundary. Plot samples in input space and show which simulations are classified as failures. If no full-model sample lies near the boundary, a smooth surrogate or weighted estimate may be extrapolating beyond evidence.
+
+\exercise{Derive the Monte Carlo standard error for a sample mean and explain why correlated MCMC samples require an effective sample size.}
+\exercise{For $Y=\xi_1+\xi_1\xi_2$, calculate main and interaction variance contributions for independent zero-mean unit-variance inputs.}
+\project{Quantify uncertainty in a waveguide transmission coefficient from uncertain material permittivity and geometry. Rank inputs, build a polynomial surrogate, and verify its tail predictions against fresh full simulations.}

@@ -1,0 +1,15 @@
+\chapter*{Questions students often ask}
+\section*{Do I need to understand every theorem before coding?}
+You need the assumptions behind the method and a test that reveals when they fail. Use the chapter’s derivations to understand those assumptions; do not treat a library call as a proof of correctness.
+\section*{Why not use a more accurate method everywhere?}
+Accuracy, stability, cost, memory, and preservation of physical structure compete. A higher-order method can be less useful if it violates positivity, conservation, or a long-time invariant.
+\section*{Why does refinement sometimes make a result worse?}
+Roundoff, solver tolerances, unresolved discontinuities, cancellation, or a timestep that was not refined consistently can dominate after truncation error decreases.
+\section*{Why can two correct programs disagree?}
+They may use different nondimensionalization, boundary conditions, force cutoffs, reduction order, random seeds, or definitions of the observable. Compare assumptions before comparing digits.
+\section*{How should I debug a scientific program?}
+Test a scalar or one-particle case, print one update, compare with a hand calculation, add assertions for finite values and bounds, and preserve a small regression dataset.
+\section*{What makes a figure scientific?}
+It needs labeled units, parameters, resolution, uncertainty, a reproducible command, and an explanation of which features are resolved and which are model assumptions.
+\section*{How much precision should I report?}
+Report only digits supported by conditioning, discretization, sampling, and input uncertainty. More printed digits do not imply more information.

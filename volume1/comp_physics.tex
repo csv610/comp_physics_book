@@ -1,0 +1,41 @@
+\documentclass[11pt,oneside,openany]{book}
+\input{style}
+\title{Computational Physics\\\large Algorithms, Models, and Applications}
+\author{A graduate-level working text}
+\date{\today}
+\begin{document}
+\frontmatter
+\maketitle
+\tableofcontents
+\chapter*{Preface}
+Computational physics is the craft of turning physical laws into reliable, testable experiments. This volume develops the numerical foundations and then uses them immediately: orbital dynamics, self-gravitating systems, molecular matter, quantum waves, pattern formation, airfoils, and vortical wakes. Every algorithm is presented with the assumptions that make it useful, the failure modes that limit it, and a path to a reproducible implementation.
+
+The examples use C++23 for the computational core and Python for inspection. The goal is not to hide computation behind a library call, but to expose the small number of ideas that make a solver fast and trustworthy.
+To build the examples, run \code{make -C code/cpp23}; each executable has the same stem as its source file. The reference programs are intentionally small: extend them only after adding a test and a diagnostic.
+\section*{How to use this book}
+The first six chapters are the numerical foundation. Chapters 7--14 are application laboratories; each assumes the relevant foundation but repeats the physical model before using it. A student should be comfortable with multivariable calculus, ordinary differential equations, linear algebra, probability, and basic C++ or Python. Each chapter now separates learning goals, theory, implementation, verification, exercises, and limitations. Run the smallest test first, then refine only after the diagnostic is trustworthy.
+\section*{Notation and conventions}
+Vectors are bold, $\|\cdot\|$ denotes the Euclidean norm unless stated otherwise, and $h$ and $\Delta t$ denote spatial and temporal resolution. Dimensional quantities use SI units when units are given; application chapters introduce reduced units explicitly. A starred variable is nondimensional. All code is intended to compile with C++23 and warnings enabled.
+\mainmatter
+\input{chapters/01-computational-thinking}
+\input{chapters/02-floating-point}
+\input{chapters/03-linear-algebra}
+\input{chapters/04-quadrature}
+\input{chapters/05-odes}
+\input{chapters/06-pdes}
+\input{chapters/07-nonlinear-dynamics}
+\input{chapters/08-three-body}
+\input{chapters/09-n-body}
+\input{chapters/10-molecular-dynamics}
+\input{chapters/11-quantum-mechanics}
+\input{chapters/12-reaction-diffusion}
+\input{chapters/13-panel-methods}
+\input{chapters/14-vortex-methods}
+\backmatter
+\input{solutions}
+\input{student-faq}
+\input{glossary}
+\nocite{*}
+\bibliographystyle{plain}
+\bibliography{references}
+\end{document}

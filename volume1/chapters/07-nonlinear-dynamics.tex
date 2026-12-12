@@ -1,0 +1,23 @@
+\chapter{Nonlinear Dynamics and Chaos}
+\prerequisites{ODEs, linearization, eigenvalues, numerical integration, and basic Fourier analysis.}
+\learninggoals{You should be able to classify fixed points, construct bifurcation and Poincare diagnostics, estimate Lyapunov exponents, and distinguish chaos from numerical noise.}
+\section{Sensitive dependence}
+The Lorenz equations, $\dot x=\sigma(y-x)$, $\dot y=x(\rho-z)-y$, and $\dot z=xy-\beta z$, demonstrate how deterministic rules can generate irregular trajectories.
+The equations have fixed points whose stability changes as parameters vary. Linearizing about a state gives the Jacobian $J$; its eigenvalues describe local growth, but nonlinear trajectories may leave that local regime. A chaotic computation must therefore control integration error and transient removal before interpreting long-time statistics.
+\section{Bifurcations}
+For a parameter-dependent map or flow, a bifurcation diagram records asymptotic states against the control parameter. Sample after transients, detect maxima or crossings consistently, and repeat with smaller timestep. Period doubling, quasiperiodicity, and intermittency can look similar in a short time series, so combine the diagram with spectra or return maps.
+\section{Diagnostics}
+Phase portraits, Poincare sections, bifurcation diagrams, and finite-time Lyapunov exponents reveal different aspects of a trajectory. A visually complicated plot is not by itself evidence of chaos.
+For two nearby states, evolve the separation $\delta(t)$ and periodically rescale it to $\delta_0$. The finite-time exponent is
+\[
+\lambda_T\approx \frac{1}{T}\sum_k\log\frac{\|\delta_k^-\|}{\delta_0}.
+\]
+The result depends on the tangent direction, integration interval, transient, and norm. Compare it with a variational-equation calculation when possible and verify that changing the initial separation leaves the asymptotic estimate unchanged.
+\exercise{Estimate a finite-time Lyapunov exponent using two nearby Lorenz trajectories and periodic renormalization.}
+\section{Maps, invariant sets, and Lyapunov spectra}
+The geometric language of fixed points, maps, and bifurcations is expanded in \cite{strogatz2015}.
+Discrete maps $x_{n+1}=F(x_n)$ are governed by multipliers of $DF$, while a Poincare section reduces a flow by recording crossings of a transverse surface. The full Lyapunov spectrum is obtained by evolving tangent vectors and periodically orthogonalizing them. A positive exponent is evidence of exponential separation only after timestep, transient, and finite-window convergence have been checked. Power spectra and autocorrelation reveal temporal scales but do not alone prove deterministic chaos.
+\lstinputlisting{code/cpp23/lorenz.cpp}
+\chaptersummary{Nonlinear dynamics requires both local stability analysis and long-time diagnostics. Use fixed points, return maps, spectra, bifurcation diagrams, and convergence tests together.}
+\studentguide{chaos}{Chaos is a precise statement about deterministic sensitivity, not a synonym for a complicated-looking graph.}{A short, noisy, or poorly resolved trajectory can imitate chaos. Remove transients and repeat the diagnostic under timestep refinement.}{How can deterministic equations produce unpredictable observations?}
+\chapterlaboratory{chaotic trajectories}{state-space coordinates and parameters}{adaptive Runge--Kutta}{Lyapunov estimate}

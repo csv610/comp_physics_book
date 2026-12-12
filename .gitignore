@@ -1,0 +1,34 @@
+# LaTeX build products
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+*.out
+*.toc
+
+# Local PDF review renders
+volume1/tmp/
+volume2/tmp/
+
+# Compiled example programs
+volume1/code/cpp23/diffusion
+volume1/code/cpp23/floating_point
+volume1/code/cpp23/lennard_jones
+volume1/code/cpp23/lorenz
+volume1/code/cpp23/nbody
+volume1/code/cpp23/orbit
+volume1/code/cpp23/panel
+volume1/code/cpp23/poisson
+volume1/code/cpp23/quadrature
+volume1/code/cpp23/quantum
+volume1/code/cpp23/reaction_diffusion
+volume1/code/cpp23/rk4
+volume1/code/cpp23/three_body
+volume1/code/cpp23/vortex
+volume2/code/cpp23/field_decay
+
+# Per-volume PDFs are reproducible build outputs; packaged PDFs live in output/pdf/.
+volume1/comp_physics.pdf
+volume2/comp_physics.pdf

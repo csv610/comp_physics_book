@@ -1,0 +1,19 @@
+\chapter{Reaction--Diffusion and Pattern Formation}
+\prerequisites{PDEs, linear stability, Fourier modes, nonlinear ODEs, and numerical arrays.}
+\learninggoals{You should be able to linearize reaction kinetics, derive a dispersion relation, implement stable coupled diffusion and reaction updates, and quantify patterns rather than merely display them.}
+\section{A minimal model}
+Two fields $u$ and $v$ may obey $u_t=D_u\nabla^2u+F(u,v)$ and $v_t=D_v\nabla^2v+G(u,v)$. Different diffusion scales can destabilize a homogeneous state and create patterns.
+Let $(u_0,v_0)$ satisfy $F(u_0,v_0)=G(u_0,v_0)=0$. Linearizing a Fourier mode with wavenumber $k$ gives a matrix containing the reaction Jacobian minus $k^2\operatorname{diag}(D_u,D_v)$. A diffusion-driven instability occurs when the homogeneous state is stable at $k=0$ but unstable for a band of nonzero $k$. This calculation predicts a length scale before a large simulation is run.
+\section{Numerical methods}
+Explicit schemes are simple but restricted by diffusion stability. Semi-implicit schemes permit larger steps. The Gray--Scott and FitzHugh--Nagumo systems provide visual and quantitative tests.
+Use the same Laplacian stencil and boundary condition for both fields, and separate reaction and diffusion updates so each can be tested. In two dimensions, the explicit diffusion bound depends on the sum of directional Courant numbers; violating it creates patterns that are numerical instabilities. Semi-implicit diffusion requires a sparse solve, while operator splitting introduces an additional time-discretization error that should be measured.
+\section{Interpretation}
+Patterns depend on parameters, domain, noise, and resolution. Sweeps should record all of them rather than presenting one attractive image.
+Quantify a pattern with wavelength spectra, structure factors, domain-averaged concentrations, and time-dependent variance. Random initial perturbations may select among several equivalent phases, so one run is not a parameter study. Compare periodic, no-flux, and fixed-value boundaries when the physical setting does not uniquely determine the boundary.
+\exercise{Linearize a chosen reaction model, compute its dispersion relation, and compare the predicted unstable wavenumber with the dominant Fourier mode of a simulation.}
+\section{Kinetics, positivity, and pattern selection}
+State the reaction kinetics explicitly: Gray--Scott uses an autocatalytic term, while FitzHugh--Nagumo couples an activator to a recovery variable. Linear stability requires the reaction Jacobian to be stable at zero wavenumber but unstable for some $k>0$; compute eigenvalues of the diffusion-shifted Jacobian to find the unstable band. Time steps must preserve meaningful concentrations when positivity is physical. Report wavelength, phase, amplitude, and sensitivity to noise and boundaries.
+\lstinputlisting{code/cpp23/reaction_diffusion.cpp}
+\chaptersummary{Patterns arise from the interaction of local reaction and spatial transport. A Turing instability is a linear prediction; nonlinear saturation, noise, boundaries, and resolution determine the observed morphology.}
+\studentguide{patterns}{Pattern formation is a concrete example of a small local rule producing large spatial organization.}{Never infer mechanism from one image; compare the linear prediction, spectrum, parameter sweep, and resolution.}{Why can diffusion destabilize a uniform state instead of only smoothing it?}
+\chapterlaboratory{pattern formation}{coupled concentration fields}{operator splitting}{spectrum and wavelength}

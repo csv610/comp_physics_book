@@ -1,0 +1,88 @@
+\documentclass[12pt,oneside,openany]{book}
+\input{style}
+\title{Computational Physics\\\large Advanced Applications and Research Methods}
+\author{A graduate-level working text}
+\date{\today}
+\begin{document}
+\frontmatter
+\maketitle
+\tableofcontents
+\chapter*{Preface}
+This volume takes the computational patterns developed in Volume 1 into research-scale settings. Fields, particles, stochastic inference, and uncertainty are treated as different interfaces to the same discipline: formulate a model, expose its approximation, make it efficient, and test it against something independent.
+
+Each chapter is intended for self study. Begin with the learning goals, derive the central equations on paper, implement the smallest experiment that can fail, and only then scale up. Equations use SI units unless a chapter explicitly introduces nondimensional variables. A reproducible numerical result includes the discretization, solver tolerances, stopping criteria, random seed, and a diagnostic—not merely a plotted field. Numbered exercises are deliberately mixed: some test derivations, some require implementation, and some require a short scientific report.
+
+The chapters form a dependency chain. Chapters 1–6 develop field, wave, particle, gravitational, and cosmological solvers. Chapters 7–10 treat inference and uncertainty. Chapters 11–13 make the methods research-grade through performance engineering and verification. Chapter 14 turns these ingredients into independent projects. Readers should be comfortable with multivariable calculus, linear algebra, ordinary differential equations, probability, and basic C++ or Python; short refreshers are included where they are most useful.
+
+\section*{How to use this book}
+Each chapter has four passes. First read the model and derive the equations without coding. Next implement the smallest case in which an exact or manufactured answer is available. Then perform the resolution and parameter studies suggested by the diagnostics. Finally, attempt the exercises before consulting the solution sketches in the back matter. The project paragraphs are deliberately open-ended: they are specifications for a report, not recipes with one correct plot. For independent study, keep a lab notebook containing the question, method, parameters, raw output, validation evidence, and interpretation; the final chapter provides a reusable report template.
+
+For every computational experiment, use this minimum study loop: (1) write the governing equation and expected limiting behavior; (2) state the numerical approximation and its likely error; (3) run a tiny test with a known answer; (4) record parameters, seed, software revision, and hardware; (5) compare the result with an independent check; and (6) explain what evidence would change your conclusion. If a result fails, return to the smallest test rather than tuning the production case.
+
+\section*{Prerequisites and support}
+The intended background is multivariable calculus, linear algebra, ordinary differential equations, probability, and introductory programming. Chapters~\ref{ch:electromagnetics}--\ref{ch:cosmology} emphasize physical modeling and discretization; Chapters~\ref{ch:inverse}--\ref{ch:assimilation} emphasize statistical modeling; Chapters~\ref{ch:hpc}--\ref{ch:verification} emphasize computational evidence. Chapter~\ref{ch:projects} integrates all three strands. Readers who are new to a topic should complete the first two exercises of a chapter before attempting its project.
+
+\section*{Suggested routes}
+For a numerical-PDE route read Chapters~\ref{ch:electromagnetics},~\ref{ch:fdtd},~\ref{ch:hpc}, and~\ref{ch:verification}. For kinetic and astrophysical simulation read Chapters~\ref{ch:pic}--\ref{ch:cosmology},~\ref{ch:hpc}, and~\ref{ch:fmm}. For computational inference read Chapters~\ref{ch:inverse}--\ref{ch:assimilation} and~\ref{ch:verification}. A full graduate project uses Chapters~\ref{ch:verification} and~\ref{ch:projects} regardless of application area.
+\mainmatter
+\typeout{CHAPTER-BEGIN:01:\thepage}\input{chapters/01-electromagnetics}\typeout{CHAPTER-END:01:\thepage}
+\typeout{CHAPTER-BEGIN:02:\thepage}\input{chapters/02-waveguides-fdtd}\typeout{CHAPTER-END:02:\thepage}
+\typeout{CHAPTER-BEGIN:03:\thepage}\input{chapters/03-plasma-pic}\typeout{CHAPTER-END:03:\thepage}
+\typeout{CHAPTER-BEGIN:04:\thepage}\input{chapters/04-plasma-instabilities}\typeout{CHAPTER-END:04:\thepage}
+\typeout{CHAPTER-BEGIN:05:\thepage}\input{chapters/05-astrophysical-nbody}\typeout{CHAPTER-END:05:\thepage}
+\typeout{CHAPTER-BEGIN:06:\thepage}\input{chapters/06-cosmology}\typeout{CHAPTER-END:06:\thepage}
+\typeout{CHAPTER-BEGIN:07:\thepage}\input{chapters/07-inverse-problems}\typeout{CHAPTER-END:07:\thepage}
+\typeout{CHAPTER-BEGIN:08:\thepage}\input{chapters/08-bayesian-inference}\typeout{CHAPTER-END:08:\thepage}
+\typeout{CHAPTER-BEGIN:09:\thepage}\input{chapters/09-uncertainty}\typeout{CHAPTER-END:09:\thepage}
+\typeout{CHAPTER-BEGIN:10:\thepage}\input{chapters/10-data-assimilation}\typeout{CHAPTER-END:10:\thepage}
+\typeout{CHAPTER-BEGIN:11:\thepage}\input{chapters/11-hpc}\typeout{CHAPTER-END:11:\thepage}
+\typeout{CHAPTER-BEGIN:12:\thepage}\input{chapters/12-fast-methods}\typeout{CHAPTER-END:12:\thepage}
+\typeout{CHAPTER-BEGIN:13:\thepage}\input{chapters/13-verification}\typeout{CHAPTER-END:13:\thepage}
+\typeout{CHAPTER-BEGIN:14:\thepage}\input{chapters/14-research-projects}\typeout{CHAPTER-END:14:\thepage}
+\backmatter
+\chapter*{Glossary and quick reference}
+\begin{description}[leftmargin=3.2cm,style=nextline]
+\item[Consistency] The discrete method reproduces the governing equation as resolution tends to zero.
+\item[Convergence] The numerical solution approaches a reference or exact solution under systematic refinement.
+\item[Identifiability] The degree to which observations determine a parameter or feature of a model.
+\item[Manufactured solution] A chosen exact field used to construct a source and test a complete implementation.
+\item[Observable] A precisely defined quantity extracted from a simulation and used to support a scientific claim.
+\item[Regularization] Additional information or penalty that stabilizes an ill-posed inverse problem.
+\item[Residual] The defect left after substituting a computed solution into a discrete equation.
+\item[Verification] Evidence that the implementation solves the intended discrete equations.
+\item[Validation] Evidence that the mathematical model is adequate for the intended physical question.
+\item[Reproducibility capsule] The code, inputs, environment, metadata, and commands needed to regenerate a result.
+\end{description}
+
+\chapter*{Notation and conventions}
+Vectors are bold, $\|\cdot\|_2$ is the Euclidean norm, and $\langle\cdot\rangle$ denotes an ensemble or spatial average whose meaning is stated locally. A hat denotes a Fourier coefficient. Superscripts $n$ and subscripts $i,j$ usually denote time and grid indices. Unless stated otherwise, errors are measured relative to a reference solution and all random experiments report the seed and number of independent replicates.
+
+\chapter*{Solution sketches and selected worked paths}
+The sketches below are checkpoints, not substitutes for doing the exercises. A satisfactory self-study solution should show assumptions, intermediate equations, diagnostics, and interpretation.
+The exercises are designed to expose the central idea of each chapter. For Chapter 1, the finite-volume flux balance gives the five-point stencil and harmonic face averaging follows from equal normal flux through two half-cells. For Chapter 2, substituting a Fourier mode into the Yee update gives $\sin^2(\omega\Delta t/2)=S^2\sin^2(kh/2)$, so real frequencies require $S\le1$ in one dimension. For Chapter 3, linearizing the cold electron fluid gives $\ddot x+\omega_p^2x=0$; a PIC shielding study must vary grid, timestep, and particles independently.
+
+For Chapter 4, solve the two-stream polynomial in complex $\omega$ and fit $\log|E_k|$, not field energy, when estimating $\gamma$. For Chapter 5, leapfrog is second order and time reversible at fixed timestep; compare tree forces against direct forces before comparing trajectories. For Chapter 6, the periodic Poisson zero mode is removed because the homogeneous background has already been subtracted. For Chapter 7, the SVD filter factor is $\sigma_i^2/(\sigma_i^2+\lambda^2)$; small singular directions are therefore prior-dominated. For Chapter 8, the Gaussian posterior precision is $G^TC_d^{-1}G+C_m^{-1}$.
+
+For Chapter 9, independent Monte Carlo standard error scales as $N^{-1/2}$; surrogate validation must use samples not used for fitting. For Chapter 10, the scalar Kalman gain tends to one for vanishing observation noise and to zero for infinitely noisy observations. For Chapter 11, arithmetic intensity is the operation count divided by bytes moved, so a bandwidth-bound stencil benefits more from layout and blocking than from extra arithmetic. For Chapter 12, fixed-order well-separated expansions give near-linear work, but constants and tree construction determine the crossover. Chapters 13 and 14 are assessed by the evidence and reproducibility capsule they produce.
+
+\section*{Selected worked solution paths}
+Use the following as models for the level of reasoning expected in self study: state assumptions, derive the relevant equation, identify a diagnostic, and interpret the result.
+\begin{enumerate}[leftmargin=*]
+\item \textbf{Electromagnetics:} derive the finite-volume balance for one cell, assemble the five-point stencil, and test it on a manufactured quadratic solution. Check both residual and solution error.
+\item \textbf{FDTD:} substitute a plane wave into the Yee update and solve for numerical phase velocity. Repeat for axial and diagonal waves to expose grid anisotropy.
+\item \textbf{PIC:} nondimensionalize with $\omega_p^{-1}$ and the Debye length, then vary grid, timestep, and particles per cell independently in a shielding experiment.
+\item \textbf{Instabilities:} solve the two-stream polynomial for complex roots, identify $\gamma=\operatorname{Im}\omega$, and fit $\log|E_k|$ only during the linear interval.
+\item \textbf{N-body:} compare approximate and direct forces on identical positions before comparing trajectories or energy histories.
+\item \textbf{Cosmology:} remove the periodic charge zero mode before the FFT Poisson solve and verify that adding a constant to potential does not change the force.
+\item \textbf{Inverse problems:} inspect singular values and plot data misfit versus model norm as regularization changes; identify data- and prior-dominated directions.
+\item \textbf{Bayesian inference:} write the normalized log posterior, run multiple chains, and report acceptance, effective sample size, and sensitivity to the prior.
+\item \textbf{UQ:} separate sampling error, discretization bias, input uncertainty, and model discrepancy; validate surrogates on independent points.
+\item \textbf{Data assimilation:} derive $K=P^f/(P^f+R)$ and test the limits $R\to0$ and $R\to\infty$ as unit tests.
+\item \textbf{HPC:} count operations and bytes, compute arithmetic intensity, compare with the roofline bound, and accept an optimization only if scientific error remains within tolerance.
+\item \textbf{FMM:} use direct summation as an oracle and report error percentiles versus expansion order, time, memory, tree construction, and near-field work.
+\item \textbf{Verification:} run at least three resolutions, compute $p=\log(E_h/E_{h/2})/\log 2$, and ensure solver error is smaller than discretization error.
+\item \textbf{Research projects:} reduce a broad question to one observable, one control, one competing prediction, and one falsification criterion before production.
+\end{enumerate}
+\bibliographystyle{plain}
+\bibliography{references}
+\end{document}

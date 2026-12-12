@@ -1,0 +1,222 @@
+\chapter{Plasma Waves and Instabilities}\label{ch:instabilities}
+\furtherreading{The dispersion and numerical-diagnostic perspective is related to \cite{birdsall2004}.}
+\learninggoals{Derive a dispersion relation, connect its roots to simulation diagnostics, estimate a growth rate robustly, and recognize numerical modes that imitate physical instability.}
+\prerequisites{Fourier analysis, linearization, and basic plasma physics.}
+\pitfalls{Fitting the nonlinear saturation interval, confusing field amplitude with field energy, and changing Fourier sign conventions without changing the interpretation of growth.}
+
+\section{Linearization and dispersion}
+For a homogeneous equilibrium $f_0(v)$, write $f=f_0+f_1$ and $E=E_1$. Fourier--Laplace analysis gives the electrostatic dielectric function
+\begin{equation}
+ \epsilon(k,\omega)=1-\frac{\omega_p^2}{k^2}\int_{-\infty}^{\infty}\frac{\partial_v f_0(v)}{v-\omega/k}\,\dd v=0,
+\end{equation}
+with the contour prescription determining Landau damping. For a cold beam, the distribution is a sum of delta functions and the resulting polynomial has complex roots. An unstable root $\omega=\omega_r+i\gamma$ has amplitude proportional to $e^{\gamma t}$.
+
+For two equal counter-streaming cold beams, a commonly used nondimensional form is
+\begin{equation}
+ 1-\frac{\omega_p^2/2}{(\omega-kv_0)^2}-\frac{\omega_p^2/2}{(\omega+kv_0)^2}=0.
+\end{equation}
+Finite temperature replaces singular beams with broadened distributions and introduces Landau damping and a modified unstable band.
+
+\section{Simulation design}
+Initialize two beams with small perturbations at selected wavenumber $k=2\pi m/L$. Use a periodic domain whose length contains an integer number of wavelengths. During the linear phase, the Fourier component of $E$ grows exponentially; later nonlinear trapping saturates it. The growth-rate estimate from field amplitude is $\gamma=\mathrm d(\log|E_k|)/\mathrm dt$. From field energy, $W_E\propto|E_k|^2$, so the slope is $2\gamma$.
+
+Particle noise can seed every mode. Repeat seeds or use a controlled sinusoidal perturbation. A growth rate is credible only if it is stable under timestep, grid, particle number, domain length, and fitting-window changes.
+
+\diagnostic{Plot $|E_k|$, $W_E$, the phase-space density, and the mode spectrum on the same time axis. A straight interval in $\log|E_k|$ identifies the linear regime; curvature marks startup transients or nonlinear saturation.}
+
+\section{Numerical instability versus physical instability}
+The grid and particle mover have their own dispersion relations. Aliasing couples a physical mode to wavenumbers near the grid Nyquist limit, while a timestep that under-resolves $\omega_p$ can create artificial heating. Repeat the run with a smaller timestep and with a higher-order particle shape. A physical growth rate converges; a numerical one moves or disappears.
+\section{Worked analysis protocol}
+Choose $L$ and grid size so the selected mode has integer index $m$ and at least 32 cells per wavelength. Initialize beams with velocities $\pm v_0$ and add $\delta E\cos(kx)$ small enough that the initial perturbation is controlled. Save the complex Fourier coefficient every few steps. Fit a line to $\log|E_k|$ over a window selected before inspecting the final growth rate; phase-space trapping marks the end of the linear regime.
+
+Estimate uncertainty by repeating the fit over nearby windows and independent seeds. A single least-squares standard error assumes independent residuals and is usually too optimistic for a correlated time series. Report the fitted slope, fitting window, and spread from window and seed variation.
+
+\section{Cold two-stream derivation}
+For two cold beams with equilibrium velocities $\pm v_0$, write the perturbed density and velocity of each beam as plane waves. The linearized continuity equation gives $-i(\omega\mp kv_0)n_{1\pm}+ikn_0u_{1\pm}=0$, while the momentum equation gives $-i(\omega\mp kv_0)u_{1\pm}=(q/m)E_1$. Substitution into Poisson's equation produces the dispersion relation stated earlier. Solving it as a polynomial avoids evaluating singular rational functions near a resonance.
+
+The unstable root has a real part associated with phase propagation and an imaginary part $\gamma$ associated with growth. A negative imaginary part is damping under the $e^{-i\omega t}$ convention; changing Fourier convention changes the sign interpretation. Always state the convention when comparing a numerical root with a measured slope.
+
+\section{Warm beams and Landau physics}
+Finite temperature replaces each delta function in velocity by a distribution. The plasma dispersion function enters the dielectric response, and roots may be damped even when a cold model predicts growth. Numerically, a finite particle simulation samples velocity space and can exhibit noisy phase mixing. A velocity histogram, field spectrum, and distribution of resonant particles together distinguish damping from numerical dissipation.
+
+\section{Mode selection and nonlinear saturation}
+The fastest-growing mode is not necessarily the largest mode in a finite simulation: initial amplitudes, particle noise, domain length, and diagnostic bandwidth matter. Seed a selected mode when measuring a dispersion curve, then run an unseeded control to study spontaneous mode competition. At nonlinear amplitude, trapped particles bounce in the wave potential with a bounce frequency that can be estimated from the electric-field amplitude. Saturation begins when trapping modifies the resonant population.
+
+\section{Statistical growth-rate fitting}
+Let $z_k(t)$ be the complex Fourier coefficient. Use $y(t)=\log|z_k(t)|$ only when $|z_k|$ is safely above the noise floor. Fit $y=\alpha+\gamma t$ with weighted or robust regression if the variance changes in time. Determine the noise floor from a control run with no physical perturbation. Bootstrap independent seeds, not individual time samples, when estimating uncertainty.
+
+\section{A dispersion-relation laboratory}
+Create a matrix of runs over $kv_0/\omega_p$, $T/T_0$, grid spacing, and timestep. For every run store the seed, mode index, measured growth rate, fit interval, particles per cell, and numerical parameters. Plot measured and analytic growth rates with a separate panel showing the convergence difference. A useful conclusion is not just agreement; explain the parameter region where the agreement fails and whether the failure is physical, statistical, or numerical.
+
+\begin{lstlisting}[language=C++,caption={Fourier diagnostic for a periodic field}]
+complex<double> mode = 0.0;
+for (int j = 0; j < nx; ++j) {
+    double phase = -2.0 * pi * mode_index * j / nx;
+    mode += field[j] * exp(complex<double>(0.0, phase));
+}
+double amplitude = abs(mode) / nx;
+write(time, mode.real(), mode.imag(), amplitude);
+\end{lstlisting}
+
+\exercise{Derive the cold-beam polynomial explicitly and classify its roots as drift speed varies.}
+\exercise{Repeat a growth-rate fit using amplitude and energy. Explain the factor of two and compare uncertainty.}
+\exercise{Design a control run that estimates the particle-noise floor without suppressing the physical mode.}
+\exercise{Use phase-space snapshots to estimate when trapping begins and compare that time with the departure from exponential growth.}
+
+\section{Landau damping as a test}
+For a Maxwellian plasma, a small electric perturbation can decay without collisions because resonant particles exchange energy with the wave. The linear response is obtained by analytic continuation of the velocity integral. In a numerical experiment, the field amplitude may initially decay approximately exponentially, but particle noise eventually dominates. Estimate the damping rate only above the noise floor and repeat seeds to characterize late-time variance.
+
+\section{Beam asymmetry}
+Unequal beam densities or temperatures shift the unstable band and introduce a real phase velocity. The most unstable mode may move through the finite grid's discrete mode set as the domain length changes. This is a physical finite-domain effect, not necessarily a numerical error. Map the discrete modes explicitly and compare them with the continuous dispersion curve.
+
+\section{Mode competition}
+When several modes are unstable, nonlinear coupling transfers energy among them. Use a two-dimensional time--wavenumber spectrum to show when secondary modes appear. A single mode amplitude plot cannot distinguish saturation from transfer. Store complex phases as well as amplitudes if phase locking or wave-wave coupling is part of the question.
+
+\section{Energy exchange}
+The field energy and particle kinetic energy exchange through the work term $J\cdot E$. In a collisionless periodic electrostatic system, the total should be conserved up to discretization and particle noise. Plot the cumulative work integral and compare it with the change in particle energy. A mismatch identifies a field interpolation, sign, or time-centering error.
+
+\section{Dispersion laboratory design}
+Choose one-dimensional periodic boxes with $L$ equal to integer wavelengths. For each mode, run a seeded linear experiment, an unseeded control, and a resolution refinement. Fit both real frequency from phase and imaginary frequency from amplitude. Use a consistent Fourier convention and record whether the reported growth rate is for amplitude or energy.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{lll}
+\toprule
+Phenomenon & Primary plot & Required control\\
+\midrule
+Landau damping & $\log|E_k|$ & noise-floor run\\
+Two-stream growth & growth map & dispersion roots\\
+Trapping & phase space & linear-window fit\\
+Mode competition & $k$--$t$ spectrum & single-mode seed\\
+Energy exchange & $W_E$, $K$, $J\cdot E$ & conservation check\\
+\bottomrule
+\end{tabular}
+\caption{Diagnostics for collective plasma dynamics.}
+\end{table}
+
+\exercise{Design a Landau-damping experiment that distinguishes damping from particle-noise decay.}
+\exercise{Map unstable discrete modes as the periodic box length changes.}
+\exercise{Use the work integral to check energy exchange in a two-stream run.}
+\exercise{Construct a time--wavenumber diagnostic and identify the first secondary mode.}
+\project{Produce a dispersion atlas for a warm two-beam system, including roots, simulations, fit uncertainty, resolution effects, and a discussion of nonlinear saturation.}
+
+\section{Fluid and kinetic comparisons}
+A warm fluid closure produces a polynomial dispersion relation with a pressure term, while the kinetic model contains Landau resonance. Compare both predictions with a PIC experiment. The difference identifies a physical closure error, whereas a discrepancy that changes with grid or particles indicates numerical error. State the range of phase velocities over which the fluid closure is expected to apply.
+
+\section{Numerical dispersion in PIC}
+The particle mover and mesh field solve modify the relationship between frequency and wavenumber. A mode can be stable in the continuum but couple to an aliased branch numerically. Measure the dispersion of small-amplitude waves without an instability and use it as a baseline. This separates a change in growth rate caused by numerical phase error from one caused by nonlinear mode coupling.
+
+\section{Saturation and trapping}
+For a sinusoidal electrostatic wave, trapped particles oscillate in the wave potential. The bounce frequency scales with the square root of the field amplitude. Plot the distribution in the wave frame and identify the formation of a plateau near the phase velocity. Saturation can be caused by trapping, depletion of free energy, mode coupling, or numerical heating; the phase-space diagnostic distinguishes them.
+
+\section{Unstable spectra}
+A broadband initial perturbation excites multiple discrete modes. Use a spectrogram or short-time Fourier transform to follow mode growth. Window choice controls frequency resolution; state it. Compare total field energy with the sum over resolved modes and quantify the residual due to unresolved or aliased content.
+
+\section{Scientific interpretation}
+An instability calculation predicts a growth rate only under a specified equilibrium, boundary, dimensionality, and noise model. Changing from a cold beam to a Maxwellian beam changes the physical problem, not merely the numerical resolution. A research report should separate parameter dependence, finite-domain effects, statistical uncertainty, and numerical artifacts in its conclusions.
+
+\exercise{Compare cold-fluid, warm-fluid, and kinetic growth predictions for one parameter set.}
+\exercise{Measure the numerical dispersion of a stable small-amplitude plasma wave before studying its instability.}
+\exercise{Use wave-frame phase space to estimate the trapped-particle region at saturation.}
+\exercise{Construct a spectrogram and verify that its integrated power agrees with the Fourier diagnostic within windowing error.}
+
+\exercise{Solve the cold two-stream polynomial numerically for a range of $kv_0/\omega_p$. Plot the unstable band and compare the maximum growth rate with a PIC experiment.}
+\exercise{Show that fitting field energy instead of field amplitude doubles the inferred growth exponent. List two reasons the earliest and latest portions of a run should be excluded.}
+\project{Map the growth rate over beam drift and temperature. Report a stability boundary with uncertainty from repeated seeds and explain discrepancies using the warm dispersion relation.}
+
+\section{Worked problem 1: cold beam roots}
+Set $\omega_p=1$ and scan $kv_0$ over stable and unstable ranges. Solve the polynomial with a complex root finder and track roots continuously as the parameter changes. Sorting roots independently at each parameter can create artificial jumps; use continuity of real and imaginary parts to label branches.
+
+\section{Worked problem 2: warm-beam damping}
+Choose a Maxwellian equilibrium and a small perturbation. Compute a kinetic dispersion root with a contour-aware integral or plasma-dispersion-function library. Fit a PIC field amplitude before noise dominates. Compare real frequency, damping rate, and numerical uncertainty.
+
+\section{Worked problem 3: finite box}
+For fixed beam parameters, vary $L$ so allowed wavenumbers sample the maximum-growth region differently. The fastest continuous mode may not be represented in a short box. Plot the discrete mode set over the analytic growth curve and identify physical finite-domain effects separately from numerical resolution effects.
+
+\section{Worked problem 4: nonlinear saturation}
+Record mode energy, particle kinetic energy, and phase-space snapshots. Define saturation time as the first time mode energy remains within a specified fraction of its plateau. Vary initial perturbation and test whether saturation follows the trapping estimate. Distinguish saturation from recurrence in a finite periodic system.
+
+\section{Worked problem 5: competing modes}
+Seed two nearby unstable modes with controlled phase. Measure energy transfer and phase relation. Repeat with one seed removed. A nonlinear interaction claim requires evidence that the secondary mode is not merely independently unstable and seeded by noise.
+
+\section{Uncertainty and reproducibility}
+A growth-rate result should include fit-window, seed, resolution, and root-solver uncertainty. Store the complex mode time series, not only the fitted slope. Publish equilibrium and perturbation parameters in dimensionless form and give the Fourier convention.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{llll}
+\toprule
+Case & Primary result & Confounder & Control\\
+\midrule
+Cold roots & $\omega,\gamma$ & branch labeling & continuation\\
+Warm damping & $\gamma<0$ & noise floor & control run\\
+Finite box & discrete growth & mode sampling & $L$ scan\\
+Saturation & plateau/trapping & recurrence & perturbation scan\\
+Competition & transfer & independent growth & one-seed run\\
+\bottomrule
+\end{tabular}
+\caption{A staged instability analysis.}
+\end{table}
+
+\exercise{Track a complex dispersion root continuously through a parameter scan.}
+\exercise{Estimate damping uncertainty from fit-window and seed variation.}
+\exercise{Design a finite-box scan that distinguishes mode sampling from grid dispersion.}
+\exercise{Use phase-space trapping to test a nonlinear saturation prediction.}
+
+\section{Graduate review}
+Starting from a specified equilibrium, derive a dispersion relation, identify unstable roots, design a seeded experiment, and define a defensible growth-rate fit. Explain how finite box, grid dispersion, particle noise, and nonlinear trapping enter the result. The final conclusion must state which discrepancies are physical and which are numerical.
+
+\section{Chapter synthesis worksheet}
+Write the instability claim in the form “for equilibrium $E$ and mode $k$, observable $O$ has growth or damping rate within interval $I$.” List the root convention, seed amplitude, noise control, fit window, resolution factors, and nonlinear stopping rule. This makes it possible for another reader to reproduce the rate rather than merely view a similar curve.
+
+The final analysis should distinguish a prediction of the linear model, a measurement from a finite simulation, and an interpretation of saturation. Use separate panels or tables for each. If the three disagree, the disagreement is the scientific result to explain, not something to average away.
+\project{Produce an instability atlas with analytic roots, controlled simulations, uncertainty decomposition, finite-domain effects, and nonlinear diagnostics.}
+
+\section{Extended numerical recipes}
+Use the same dimensionless normalization in the root solver and PIC input. Check the sign of the Fourier convention by evaluating one known damped or growing solution. A sign error can make a stable root appear unstable while all numerical code still runs normally.
+
+Select the fitting window using a rule that can be applied before seeing the final result: for example, after the mode amplitude exceeds a measured noise threshold and before a phase-space trapping indicator crosses a stated value. Report sensitivity to reasonable changes in the rule.
+
+When mapping a stability boundary, refine parameter spacing near the boundary and repeat seeds only where the classification is uncertain. A binary stable/unstable label can be misleading if the growth time exceeds the simulated time. Report upper limits on growth for runs that do not show a clear exponential interval.
+
+For nonlinear runs, compare field energy with particle work and examine the velocity distribution in the wave frame. A plateau is evidence of resonant energy exchange; uniform heating across velocity space suggests numerical diffusion or collisions. Keep the physical and numerical heating diagnostics separate.
+
+When comparing fluid and kinetic models, align the equilibrium density, temperature, drift, and normalization. Otherwise a discrepancy can be caused by different input states rather than by the closure. Store the analytic dispersion calculation alongside simulation outputs.
+
+\section{Interpreting the evidence}
+\paragraph{Root tracking.} The cold two-stream polynomial should be solved in a form that avoids cancellation near repeated roots. Sort roots by continuity in parameter space and verify each candidate by substituting it back into the original rational dispersion relation away from poles. The unstable region is defined by positive growth under the convention used for the time dependence; changing convention reverses the sign of the imaginary part, not the physical conclusion.
+
+\paragraph{Fit windows.} A valid growth fit begins after the source transient and before phase-space trapping. Plot the fitted slope as the endpoints move. A plateau in the slope is stronger evidence than a large coefficient of determination. If the slope changes systematically with window, report the result as a transient or nonlinear measurement rather than forcing one growth rate.
+
+\paragraph{Noise controls.} An unseeded run estimates the spontaneous noise floor but does not reproduce the seeded run's phase. A controlled seed should be varied in amplitude to verify linearity: the measured growth rate should remain constant while the time at which the mode rises above noise shifts. If the growth rate changes with seed amplitude, the fit is already nonlinear or the source is too large.
+
+\paragraph{Warm dispersion.} A fluid pressure closure changes the real frequency and unstable band but cannot reproduce all kinetic resonances. A kinetic root should be compared using the same equilibrium, normalization, and Fourier convention. Disagreement at low $k$ may be physical closure error; disagreement that moves with particles or timestep is numerical.
+
+\paragraph{Saturation.} A plateau in field energy alone is not enough to identify trapping. Check for a flattened velocity distribution near the phase velocity, a bounce-like particle motion, and a balance between field work and particle kinetic energy. Recurrence in a finite periodic box can imitate saturation; extend the run or vary box length to test it.
+
+\paragraph{Mode competition.} A secondary mode that grows at its own linear rate is not evidence of nonlinear transfer. Remove its initial seed, measure its phase relation with the primary mode, and compare energy budgets. Transfer requires a coupling signature beyond simultaneous growth.
+
+\paragraph{Uncertainty.} Seed variation estimates stochastic variation, window variation estimates analysis sensitivity, and grid/timestep variation estimates numerical bias. Do not combine these by a single unlabelled error bar. Report a table with each component and explain whether the final conclusion changes when they are combined.
+
+\paragraph{Extension.} Repeat the atlas with unequal beam densities, a drifting Maxwellian, and a weak magnetic field. The purpose is not to collect more plots but to test which qualitative conclusions survive a changed equilibrium. State the dimensionless groups before the scan and archive the root solver output.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{lll}
+\toprule
+Question & Minimal evidence & Stronger evidence\\
+\midrule
+Is it unstable? & complex root & converged seeded run\\
+What is $\gamma$? & linear fit & window/seed study\\
+Is it physical? & resolution trend & independent formulation\\
+Why does it saturate? & energy plateau & trapping diagnostics\\
+Is transfer present? & secondary growth & phase/energy coupling\\
+\bottomrule
+\end{tabular}
+\caption{Evidence needed for increasingly strong instability claims.}
+\end{table}
+
+\exercise{Write a root-tracking test that detects branch swapping.}
+\exercise{Construct a seed-amplitude study and predict the expected intercept and slope changes.}
+\exercise{Separate seed, fit-window, and numerical uncertainty in one table.}
+\exercise{Design a mode-competition control with one initially unseeded mode.}

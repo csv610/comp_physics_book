@@ -1,0 +1,28 @@
+\chapter{Ordinary Differential Equations}
+\prerequisites{Calculus, linear algebra, Chapters 1--4, and basic mechanics.}
+\learninggoals{You should be able to derive and compare time integrators, identify stiffness, implement adaptive stepping and events, and test long-time invariants.}
+\section{Initial-value problems}
+We write $\dot y=f(t,y)$ and distinguish consistency, stability, and convergence. Explicit Runge--Kutta methods are effective for nonstiff dynamics; implicit methods are required when fast and slow scales coexist.
+For forward Euler, $y_{n+1}=y_n+\Delta t f(t_n,y_n)$, local truncation error is $O(\Delta t^2)$ and global error is $O(\Delta t)$. Runge--Kutta methods evaluate intermediate slopes to increase order without storing derivatives of $f$. Adaptive schemes compare an order-$p$ and order-$(p-1)$ estimate, then choose a step from the tolerance and the estimated local error.
+Stiffness is a stability problem: a rapidly decaying mode may force an explicit method to take tiny steps even when the quantity of interest changes slowly. Backward Euler is strongly damping but only first order; implicit midpoint is second order and less dissipative. Newton or quasi-Newton iterations must be included in the error budget when implicit solves are inexact.
+\section{Geometric integration}
+Hamiltonian systems benefit from symplectic methods. The leapfrog update preserves a nearby Hamiltonian over long times rather than reproducing energy decay typical of generic integrators.
+For separable $H(p,q)=T(p)+V(q)$, kick--drift--kick leapfrog is
+\[
+p_{n+1/2}=p_n-\tfrac12h\nabla V(q_n),\quad q_{n+1}=q_n+h\nabla T(p_{n+1/2}),
+\]
+\[
+p_{n+1}=p_{n+1/2}-\tfrac12h\nabla V(q_{n+1}).
+\]
+It is reversible and second order. Bounded oscillation of energy is often preferable to a small short-time error followed by secular drift.
+\section{Implementation}
+An integrator should expose the state, force evaluation, timestep policy, and diagnostics separately. This allows the same orbital force to be tested with several time integrators.
+Use nondimensional units when possible, and define events such as collision, escape, or crossing through a root-finding interface. Save enough state to restart and include rejected adaptive steps in diagnostics. Tests should include an exact exponential, a harmonic oscillator, and a conserved two-body orbit before a production run.
+\exercise{Compare Euler, RK4, and leapfrog on a harmonic oscillator over one thousand periods.}
+\section{Stability regions, events, and boundary-value problems}
+For a systematic treatment of one-step methods and stiffness, see \cite{iserles2009}.
+For $y'=\lambda y$, absolute stability is the set of $z=h\lambda$ for which $|R(z)|\leq1$. Embedded Runge--Kutta pairs estimate local error without a second full solve. Implicit methods require a Jacobian or residual solve and should report nonlinear iteration failure. Events require step interpolation and root finding. Boundary-value problems use shooting or collocation, while differential-algebraic equations require consistent initial data and index-aware methods.
+\lstinputlisting{code/cpp23/rk4.cpp}
+\chaptersummary{Consistency plus stability gives convergence under suitable assumptions. Explicit methods are efficient for nonstiff problems, implicit methods handle stiffness, and symplectic methods protect long-time Hamiltonian structure.}
+\studentguide{time evolution}{An ODE solver is a controlled experiment in time: every step makes a prediction about how the state changes.}{Do not judge an integrator from one short trajectory; compare exact solutions, step refinement, and conserved quantities over the intended time interval.}{Why can a method be accurate for one period but fail over a thousand periods?}
+\chapterlaboratory{time integration}{the state $y(t)$ and its invariants}{adaptive or geometric stepping}{global error and drift}

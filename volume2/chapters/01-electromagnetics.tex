@@ -1,0 +1,306 @@
+\chapter{Electromagnetic Field Simulation}\label{ch:electromagnetics}
+\furtherreading{The continuum formulation follows \cite{jackson1999}; finite-volume discretization is developed in \cite{leveque2002}.}
+\learninggoals{By the end of this chapter you should be able to derive a finite-difference Poisson solver, impose Dirichlet and Neumann conditions without changing the physics accidentally, choose an iterative solver, and verify the result with manufactured solutions and flux balances.}
+\prerequisites{Multivariable calculus, basic electrostatics, and finite differences.}
+\pitfalls{Confusing a potential reference with a physical boundary condition, mixing cell-centred and nodal coordinates, and checking only residuals instead of solution error.}
+
+\section{The model and its scales}
+In electrostatics the electric field is conservative, $\mathbf E=-\nabla\phi$, and Gauss' law gives
+\begin{equation}
+ \nabla\cdot(\epsilon\nabla\phi)=-\rho .
+ \label{eq:poisson}
+\end{equation}
+For constant $\epsilon$, this is Poisson's equation, $\nabla^2\phi=-\rho/\epsilon$. The potential is defined only up to a constant if every boundary is Neumann; a reference value or a zero-mean constraint is then required. In a material interface, $\phi$ is continuous while the normal component of $\epsilon\nabla\phi$ obeys the prescribed surface-charge jump.
+
+Nondimensionalization prevents hidden scale errors. With length $L$, charge density $\rho_0$, and potential $\phi_0=\rho_0L^2/\epsilon_0$, equation \eqref{eq:poisson} becomes $\nabla_*^2\phi_*=-\rho_*$ and the dimensionless field is $E_*=E\epsilon_0/(\rho_0L)$. Record the scales in every experiment.
+
+\section{Weak form and finite differences}
+Multiplying \eqref{eq:poisson} by a test function $v$ and integrating by parts gives
+\begin{equation}
+ \int_\Omega \epsilon\nabla v\cdot\nabla\phi\,\dd V
+ =\int_\Omega v\rho\,\dd V+\int_{\Gamma_N}v\,g\,\dd S,
+\end{equation}
+where $g=\epsilon\partial_n\phi$ is a Neumann flux. This form explains why the discrete operator is symmetric positive definite after a Dirichlet condition removes the constant nullspace.
+
+On a uniform two-dimensional grid, the five-point stencil is
+\begin{equation}
+ \frac{\phi_{i+1,j}+\phi_{i-1,j}+\phi_{i,j+1}+\phi_{i,j-1}-4\phi_{i,j}}{h^2}=-\frac{\rho_{i,j}}{\epsilon}.
+\end{equation}
+For variable $\epsilon$, use face-centered harmonic averages, $\epsilon_{i+1/2,j}=2\epsilon_{i,j}\epsilon_{i+1,j}/(\epsilon_{i,j}+\epsilon_{i+1,j})$, so that flux rather than potential is continuous across a sharp interface. A second-order central derivative recovers $E_x$ in the interior; one-sided differences are only first order at a boundary unless a ghost-cell construction is used.
+
+\section{Boundary conditions and linear solvers}
+Dirichlet data enter the right-hand side when a known boundary value is moved to the neighboring interior equation. A Neumann condition is a flux equation and should be discretized as such; copying a boundary potential is not a Neumann condition. For sparse $A\boldsymbol\phi=\mathbf b$, Jacobi iteration is useful for debugging, Gauss--Seidel is better but sequential, and conjugate gradients is the natural choice for symmetric positive-definite $A$. The residual $\mathbf r=\mathbf b-A\boldsymbol\phi$ is an algebraic diagnostic, not a physical error estimate.
+
+The condition number of the Laplacian grows like $O(h^{-2})$, so unpreconditioned iterations become expensive under refinement. A Jacobi preconditioner is cheap; incomplete Cholesky or multigrid is appropriate for production. Stop using a dimensionless criterion such as $\|r_k\|_2/\|r_0\|_2<10^{-10}$, and verify that tightening it no longer changes the observable.
+
+\algorithm{Assemble the interior stencil, apply boundary rows, solve with CG, reconstruct $\mathbf E$, and evaluate residual, boundary, and integral diagnostics. Keep assembly and solve separate so that a manufactured-solution test can use exactly the same operator.}
+
+\section{Verification and physical checks}
+For a manufactured solution choose $\phi_{\rm ex}=\sin(\pi x)\sinh(\pi y)$, compute $\rho=-\epsilon\nabla^2\phi_{\rm ex}$, and impose its exact boundary values. The $L_2$ error should decrease by approximately four when $h$ is halved for a second-order scheme. A point charge is a useful qualitative test but is singular; compare a cell-integrated flux, not a pointwise value at the charge.
+
+\diagnostic{Integrate $\epsilon\mathbf E\cdot\mathbf n$ over the boundary and compare it with $\int_\Omega\rho\,\dd V$. The difference is a discrete statement of Gauss' law and often catches sign errors that a smooth plot hides. Also report the maximum boundary residual and the observed order of convergence.}
+\section{Worked example: a one-dimensional capacitor}
+On $0<x<L$ with $\rho=0$, $\phi(0)=0$, and $\phi(L)=V_0$, the exact solution is $\phi(x)=V_0x/L$. The discrete equation is $\phi_{i-1}-2\phi_i+\phi_{i+1}=0$. Substituting the linear exact solution gives zero at every interior node, so this problem tests boundary indexing and field reconstruction rather than truncation error. A second test is $\phi(x)=\sin(\pi x/L)$, for which $\rho=\epsilon(\pi/L)^2\sin(\pi x/L)$ and the error is genuinely second order.
+
+In code, assemble only interior unknowns. Move known boundary values to the right-hand side. After solving, compute $E_i=-(\phi_{i+1}-\phi_{i-1})/(2h)$ and compare potential and field errors separately. The field converges one order lower if it is evaluated at a boundary with a one-sided difference.
+
+\section{Practical implementation}
+Store a two-dimensional field in a contiguous array with index $i+N_xj$. Unit-test this mapping on a $3\times4$ grid before assembling a sparse matrix. For CG, test symmetry numerically with random vectors and test positive definiteness on a problem with at least one Dirichlet boundary. A residual can be small while the physical answer is wrong if the matrix encodes the wrong boundary condition; manufactured solutions are therefore indispensable.
+
+\section{Finite-volume derivation}
+The finite-difference stencil can be understood as a balance of fluxes. Integrate the divergence equation over a rectangular cell $V_{ij}$ and apply the divergence theorem:
+\begin{equation}
+\int_{\partial V_{ij}}\epsilon\nabla\phi\cdot\mathbf n\,\dd S=-\int_{V_{ij}}\rho\,\dd V.
+\end{equation}
+Approximating the east and west fluxes by face values gives
+\begin{align}
+&\frac{\epsilon_{i+1/2,j}(\phi_{i+1,j}-\phi_{i,j})
+-\epsilon_{i-1/2,j}(\phi_{i,j}-\phi_{i-1,j})}{h_x^2}\\
+&+\frac{\epsilon_{i,j+1/2}(\phi_{i,j+1}-\phi_{i,j})
+-\epsilon_{i,j-1/2}(\phi_{i,j}-\phi_{i,j-1})}{h_y^2}
+=-\rho_{i,j}.
+\end{align}
+This form remains a flux balance when $\epsilon$ is discontinuous. At an interface, two half-cell resistances occur in series, which yields the harmonic face average. The conservation statement is local: the flux leaving one cell enters its neighbor with the opposite sign.
+
+\subsection{Boundary rows}
+For a Dirichlet boundary at the west face, use the half-cell distance $h_x/2$ if the unknown is cell-centered. For a Neumann boundary, replace the face flux by the prescribed value. These two choices produce different diagonal coefficients. A common error is to use a nodal stencil for an unknown that is actually cell-centered; the resulting solution may look plausible while the integrated charge is wrong by a factor near two at the boundary.
+
+\section{Spectral properties and solvers}
+For constant coefficients and homogeneous Dirichlet boundaries, the eigenvectors of the one-dimensional Laplacian are discrete sines and its eigenvalues are
+\begin{equation}
+\lambda_p=\frac{4}{h^2}\sin^2\left(\frac{p\pi}{2(N+1)}\right),\qquad p=1,\ldots,N.
+\end{equation}
+The smallest eigenvalue is $O(L^{-2})$ and the largest is $O(h^{-2})$, explaining the condition-number growth. Jacobi damps high-frequency error but barely changes smooth error. Gauss--Seidel damps both more effectively, while multigrid attacks the smooth error on a coarser grid.
+
+Conjugate gradients minimizes the quadratic energy over successive Krylov spaces. For an SPD matrix,
+\begin{equation}
+\frac{\|e_k\|_A}{\|e_0\|_A}\le
+2\left(\frac{\sqrt{\kappa(A)}-1}{\sqrt{\kappa(A)}+1}\right)^k.
+\end{equation}
+This is a bound, not a prediction of exact iteration counts. A preconditioner $M$ changes the system to one with a smaller effective condition number. Incomplete Cholesky preserves the sparse structure approximately; algebraic multigrid uses the fact that error components have different length scales.
+
+\subsection{Stopping criteria}
+Use three tolerances: a relative residual, an absolute residual scaled by the source, and a change in the observable. The first two test the algebraic solve; the third tests whether additional iterations matter scientifically. In a refinement study, reducing the residual from $10^{-8}$ to $10^{-12}$ is wasteful if the discretization error is $10^{-5}$. Conversely, a visually smooth field is not evidence that a residual of $10^{-2}$ is acceptable.
+
+\section{Electrostatic energy and capacitance}
+The continuous electrostatic energy is
+\begin{equation}
+U[\phi]=\frac12\int_\Omega\epsilon|\nabla\phi|^2\dd V-\int_\Omega\rho\phi\,\dd V.
+\end{equation}
+At the solution, variations vanish subject to the boundary conditions. The discrete quadratic form has the same interpretation when the matrix is assembled from symmetric face fluxes. For a capacitor with voltage $V$, compute charge from the boundary flux, $Q=\int_{\Gamma}\epsilon\mathbf E\cdot\mathbf n\,\dd S$, and define $C=Q/V$. Independently compute $C=2U/V^2$. Agreement is a strong check on signs, boundary orientation, and quadrature.
+
+\section{A reproducible solver experiment}
+Use the manufactured potential
+\begin{equation}
+\phi_{\mathrm{ex}}(x,y)=\sin(\pi x)\sin(2\pi y)+\tfrac12x^2y
+\end{equation}
+on the unit square. Compute $\rho=-\nabla^2\phi_{\mathrm{ex}}$ analytically, prescribe exact Dirichlet data, and solve on $N\times N$ grids. The report should contain a table of $N$, unknowns, iterations, residual, $L_2$ error, maximum error, and runtime. Fit the observed order from consecutive rows. Repeat with variable $\epsilon(x,y)=1+9x$ and verify that the variable-coefficient assembly retains the expected order.
+
+\begin{lstlisting}[language=C++,caption={Solver-level pseudocode for a manufactured Poisson test}]
+for (int N : {16, 32, 64, 128}) {
+    Grid grid = make_grid(N);
+    assemble_flux_operator(grid, epsilon, A, rhs);
+    Vector phi = conjugate_gradient(A, rhs, 1e-10);
+    Vector error = phi - exact_potential(grid);
+    report(N, norm2(error), norm_inf(error),
+           norm2(rhs - A * phi));
+}
+\end{lstlisting}
+
+\section{Further exercises}
+\exercise{Derive the discrete energy form for the five-point operator and show that it is nonnegative for homogeneous Dirichlet data.}
+\exercise{Implement Jacobi, Gauss--Seidel, and CG for the same matrix. Plot residual against iteration and explain the different slopes.}
+\exercise{Repeat the manufactured test with mixed Dirichlet--Neumann data. Verify the compatibility condition when all boundaries are Neumann.}
+\exercise{Insert a dielectric with $\epsilon_{\rm in}/\epsilon_{\rm out}=10^4$. Compare arithmetic and harmonic interface averages using flux error as the criterion.}
+\project{Write a short numerical-methods report for a two-dimensional capacitor. Include the weak model, matrix construction, convergence table, energy check, and a discussion of the first failure mode you found.}
+
+\section{Discrete Green functions}
+For a linear operator, the response to a general source is a superposition of responses to basis sources. The discrete Green function $G_h(i,j;i',j')$ is the solution produced by a unit source at $(i',j')$. Computing every column is expensive, but a small-domain Green-function experiment exposes symmetry, boundary influence, and the sign convention of the operator. In a homogeneous, translation-invariant periodic problem, the Green function is diagonalized by the discrete Fourier transform. With boundaries, the eigenvectors are determined by the boundary conditions.
+
+The continuum point-charge potential is singular, whereas the discrete unit-cell source is finite. Compare integrated flux around the source cell, not the point value. If a charge is deposited at a node, the discrete source represents a particular regularization; changing the deposition rule changes the near-field potential while leaving the far field approximately unchanged.
+
+\section{Mixed materials and interface conditions}
+Let an interface separate materials with $\epsilon_1$ and $\epsilon_2$. In the absence of free surface charge, the tangential electric field and normal displacement obey
+\begin{equation}
+\phi_1=\phi_2,\qquad \epsilon_1\partial_n\phi_1=\epsilon_2\partial_n\phi_2.
+\end{equation}
+The potential can be smooth while its derivative is discontinuous. A flux-form discretization enforces the second condition naturally because the same face flux appears with opposite signs in neighboring cells.
+
+For a planar interface and a uniform applied field, derive the exact normal and tangential fields and use it as a unit test. If the interface is curved, approximate it on a Cartesian grid and measure convergence of an integrated observable such as capacitance rather than expecting pointwise second-order convergence near a stair-step boundary.
+
+\subsection{Surface charge}
+The induced surface charge follows from the jump in normal displacement. Numerically, calculate it from the difference of one-sided face fluxes. The total induced charge on a dielectric inclusion should balance the charge required by the global boundary conditions. A local surface-charge plot is sensitive to geometry resolution; its integral is usually more robust.
+
+\section{Neumann problems and nullspaces}
+When the entire boundary has Neumann data, the continuous solution is determined up to a constant. The discrete matrix has a null vector $\mathbf 1$. Solvability requires
+\begin{equation}
+\int_\Omega\rho\,\dd V+\int_{\Gamma_N}g\,\dd S=0.
+\end{equation}
+To solve, either pin one degree of freedom or impose $\sum_i\phi_i=0$ with a Lagrange multiplier. Their fields must agree even though their potentials differ by a constant.
+
+\section{Multigrid intuition}
+Jacobi rapidly damps errors with wavelength comparable to the grid spacing, but a smooth error changes little in one relaxation sweep. Restriction transfers smooth error to a coarser grid where it becomes oscillatory; a coarse solve removes it; prolongation returns the correction. A V-cycle applies this sequence recursively. The method is effective only when restriction, prolongation, smoothing, and boundary treatment are compatible.
+
+\section{Error budgets}
+The total error in a field observable can be written schematically as
+\begin{equation}
+e_{\rm total}\lesssim e_{\rm model}+e_{\rm geometry}
++e_{\rm discretization}+e_{\rm solver}+e_{\rm roundoff}.
+\end{equation}
+These terms do not all decrease under mesh refinement. If geometry is represented by a staircase, refinement may reduce geometric error slowly. If the solver tolerance is fixed too loosely, discretization convergence will plateau. Identify the plateau before fitting an order.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{lll}
+\toprule
+Test & Primary observable & Failure exposed\\
+\midrule
+Linear capacitor & uniform field & boundary indexing\\
+Manufactured source & $L_2$ order & stencil/source assembly\\
+Point source & integrated flux & sign and normalization\\
+Dielectric slab & interface flux & coefficient averaging\\
+Neumann box & field modulo constant & nullspace handling\\
+\bottomrule
+\end{tabular}
+\caption{A minimal electrostatic verification ladder.}
+\end{table}
+
+\section{Chapter synthesis}
+An electrostatic field solver is not complete when it returns an array. A defensible result specifies the continuum problem, discrete control volume, coefficient averaging, boundary equations, sparse solver, tolerance, and independent evidence. The most useful output is often a table of residuals and convergence rates rather than a color plot.
+
+\exercise{Compute a discrete Green function on a small Dirichlet square and test its reflection symmetry.}
+\exercise{Derive induced surface charge for a planar dielectric interface and compare the numerical integral with the analytic value.}
+\exercise{Implement a zero-mean Neumann solve and verify that changing the pinned node changes only the potential constant.}
+\exercise{Compare one V-cycle with ten Jacobi sweeps on a smooth error. Explain the result using Fourier modes.}
+\project{Prepare a complete electrostatic solver notebook: exact tests, variable-coefficient interface, energy calculation, timing, and an error budget.}
+
+\section{Worked problem 1: a charged slab}
+Consider a one-dimensional slab $0<x<L$ with constant charge density $\rho_0$, grounded at both ends. Integrating twice gives
+\begin{equation}
+\phi(x)=\frac{\rho_0}{2\epsilon_0}x(L-x),\qquad
+E(x)=-\frac{\rho_0}{2\epsilon_0}(L-2x).
+\end{equation}
+The field points away from the positively charged center and the boundary fluxes sum to the total charge. On a uniform grid, the second difference of this quadratic is exact, so the potential error should be at roundoff level if the boundary values are imposed consistently. This is a useful reminder that an exact-looking test may exercise only one part of a method.
+
+Now use a piecewise source,
+\begin{equation}
+\rho(x)=\begin{cases}\rho_1,&0<x<L/2,\\
+\rho_2,&L/2<x<L,\end{cases}
+\end{equation}
+and enforce continuity of $\phi$ and $\epsilon\phi'$ at the interface. Derive the two quadratic pieces and use them to test an interface-aware discretization. The electric field is continuous only when the permittivity and free surface charge satisfy the corresponding jump condition; the potential derivative generally is not.
+
+\subsection{Numerical questions}
+Run the slab with cell-centered and node-centered unknowns. Keep the physical interface at the same location and compare the integrated charge and boundary flux. If the interface lies between nodes, harmonic averaging should reproduce the correct flux more accurately than arithmetic averaging. Report the error in $\phi$, $E$, and total flux separately.
+
+\section{Worked problem 2: a point charge near a conductor}
+In a half-space bounded by a grounded plane, the method of images gives the potential of a point charge $q$ at height $a$ by adding an image charge $-q$ at $-a$. The force on the real charge is attractive and has magnitude
+\begin{equation}
+F=\frac{q^2}{16\pi\epsilon_0a^2}.
+\end{equation}
+Represent the charge by a smooth compact shape on a Cartesian mesh and impose $\phi=0$ on the plane. Compare the mesh-computed force with the image result as the charge width, distance, and grid spacing vary. The charge width must be reported because a pointwise force is not defined for the discrete regularized source.
+
+Compute force by differentiating interpolated potential energy rather than by sampling a noisy electric field at the source. Compare both definitions. Their disagreement measures the inconsistency between source deposition, field interpolation, and discrete differentiation.
+
+\section{Worked problem 3: dielectric capacitor}
+Take two parallel plates separated by a dielectric slab of thickness $d$ and relative permittivity $\kappa$, with vacuum gaps of thickness $(L-d)/2$. In one dimension the displacement $D$ is constant, so
+\begin{equation}
+V=D\left[\frac{L-d}{\epsilon_0}+\frac{d}{\kappa\epsilon_0}\right],
+\qquad
+C=\frac{A}{(L-d)/\epsilon_0+d/(\kappa\epsilon_0)}.
+\end{equation}
+Use this series-capacitance formula as an exact test for variable coefficients. The potential is piecewise linear and the electric field jumps inversely with $\epsilon$. A solver that smooths $\epsilon$ at the interface will produce a plausible potential but the wrong local field and capacitance.
+
+Repeat with a slab shifted away from the center. The capacitance is unchanged in one dimension, while the field profile changes. This checks whether the implementation has inadvertently assumed symmetry. In two dimensions, edge fringing changes the capacitance; compare the numerical result with the one-dimensional value only as a limiting reference when plate width is made large.
+
+\section{Worked problem 4: Green-function superposition}
+Place several smooth charges in a periodic square and solve once with the combined source. Solve again for each source separately and add the potentials. Linearity predicts equality to solver tolerance. If the sum differs, distinguish matrix assembly error from stopping error by solving each problem to a tighter tolerance. This test also exposes nonlinear post-processing accidentally applied to the field.
+
+For a periodic problem, the mean source must vanish. Subtracting the mean charge adds a uniform neutralizing background; state whether that background is physical. Compare the nonzero Fourier modes before and after subtraction. The electric field is unchanged by the constant potential associated with the zero mode, but the potential normalization is not.
+
+\section{Worked problem 5: energy minimization}
+Choose a trial potential $\phi_\alpha=\phi_D+\alpha v$ that satisfies homogeneous boundary conditions for $v$. Evaluate the discrete energy as a function of $\alpha$ and show that its minimum occurs at the discrete solution. This variational test checks the sign of the source term and the symmetry of the stiffness operator without requiring a separate exact solution.
+
+For a positive dielectric, the energy curvature must be nonnegative. A negative curvature indicates a sign or coefficient error. Plot the energy for several trial directions and compare the minimizer with the linear solver output. This is a useful test of an optimization-based implementation and a conceptual bridge to finite elements.
+
+\section{Measurement and uncertainty}
+An electrostatic simulation often produces derived quantities rather than a field that can be compared pointwise. Capacitance, force, stored energy, flux, and maximum field each have different sensitivity to mesh and interface geometry. Use a resolution table for every reported observable. If the source or material property is uncertain, propagate it separately from discretization error; otherwise a narrow numerical error bar can conceal a broad physical uncertainty.
+
+For repeated stochastic source placements, report the sample mean and standard error. For deterministic mesh refinement, report the observed convergence order. Do not combine them by adding standard errors unless the random and numerical components have been estimated independently.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{llll}
+\toprule
+Case & Exact reference & Main observable & Suggested refinement\\
+\midrule
+Charged slab & quadratic potential & flux/field & $h$\\
+Image charge & analytic force & force & $h$, source width\\
+Dielectric slab & series capacitance & $C$ & interface location\\
+Periodic sources & superposition & residual & solver tolerance\\
+Energy trial & variational minimum & energy curvature & matrix symmetry\\
+\bottomrule
+\end{tabular}
+\caption{Worked electrostatic cases and what each actually verifies.}
+\end{table}
+
+\section{Chapter project rubric}
+A satisfactory implementation defines the physical units and nondimensional scales; passes at least three exact or manufactured tests; reports a solver residual and a physical balance; includes a mesh study; and archives source, parameters, and analysis. An excellent implementation additionally compares two discretizations, measures coefficient-interface error, includes an energy or reciprocity check, and identifies a regime in which the method should not be trusted.
+
+\exercise{Derive the charged-slab solution with mixed Dirichlet and Neumann data.}
+\exercise{Use the image-charge problem to test force extraction from potential energy and from field interpolation.}
+\exercise{Verify series capacitance for three dielectric layers and quantify interface-location error.}
+\exercise{Test superposition with four sources and distinguish solver error from source-deposition error.}
+\exercise{Use the energy-minimization experiment to detect an incorrectly signed right-hand side.}
+\project{Submit a complete 15-page electrostatics study containing the five worked cases, derivations, numerical tables, plots, source code, and a limitations section.}
+
+\section{Interpreting the evidence}
+\paragraph{Slab tests.} The charged-slab quadratic is exactly represented by a centered second difference, so it verifies source and boundary placement but not general truncation order. Pair it with a sinusoidal manufactured solution. For a discontinuous source, check potential continuity, field jumps, and integrated charge separately.
+
+\paragraph{Interfaces.} Harmonic averaging follows from series resistances across half-cells. Arithmetic averaging can appear acceptable at low contrast but produces a biased flux at high contrast. Compare capacitance and interface flux as the contrast grows.
+
+\paragraph{Nullspaces.} A pure Neumann system is solvable only when total source and boundary flux balance. Pinning a node fixes a gauge; a zero-mean constraint fixes a different gauge. The electric field must be invariant under either choice. Test that property explicitly.
+
+\paragraph{Solvers.} Use CG only when the assembled matrix is symmetric positive definite. A small residual does not certify a correct matrix. Compare solver tolerance with discretization error and test preconditioner changes on the same observable.
+
+\paragraph{Energy.} The electrostatic energy provides a global sign and coefficient check. Capacitance computed from flux and energy should agree. If it does not, inspect quadrature, boundary orientation, and whether the field is evaluated at the same locations as the energy.
+
+\exercise{Explain why a quadratic manufactured solution is an incomplete convergence test.}
+\exercise{Use a high-contrast dielectric to distinguish arithmetic and harmonic face averages.}
+\exercise{Verify gauge invariance of the electric field in a Neumann solve.}
+\exercise{Compare capacitance from flux and energy and locate a deliberate sign error.}
+
+\section{Finite elements as a cross-check}
+The weak form suggests a finite-element discretization. Approximate $\phi=\sum_a\phi_aN_a$ with basis functions and assemble the stiffness matrix
+\begin{equation}
+K_{ab}=\int_\Omega\epsilon\nabla N_a\cdot\nabla N_b\,\dd V.
+\end{equation}
+For linear elements, the element matrix depends on geometry and coefficient. Comparing a finite-element result with a finite-volume result on the same capacitor tests modelling and boundary conditions independently of the stencil. Their pointwise errors may differ near corners while capacitance converges similarly.
+
+\section{Corner singularities}
+Even with smooth sources, reentrant corners can produce singular field behavior. A global second-order rate may not appear because the solution lacks the regularity assumed by the truncation analysis. Refine locally near the corner and measure an integrated quantity. A slow convergence rate is not automatically an implementation bug; compare with the expected regularity of the continuum solution.
+
+\section{Boundary integral viewpoint}
+In a homogeneous domain, Green identities convert the volume problem into a relation involving boundary potential and normal derivative. Boundary methods reduce dimension but produce dense matrices. They are attractive for exterior electrostatics, where the far-field condition is imposed analytically. A direct dense solve is $O(N^3)$; fast matrix-vector products or hierarchical compression are needed at scale.
+
+\section{Solver implementation details}
+Use a sparse matrix format whose row structure matches the stencil. Check diagonal dominance only as a debugging heuristic; variable-coefficient operators can remain SPD without a simple dominance statement. Monitor the residual every few iterations and retain the final vector if the solver stops early. Handle breakdown and incompatible nullspaces explicitly rather than returning a partially updated vector as if converged.
+
+\section{Electromagnetic extension}
+Electrostatics is the elliptic limit of Maxwell's equations. In heterogeneous media, the curl-curl equation for a time-harmonic electric field is
+\begin{equation}
+\nabla\times\mu^{-1}\nabla\times\mathbf E-\omega^2\epsilon\mathbf E
+=\mathrm i\omega\mathbf J.
+\end{equation}
+Its discrete operator is indefinite near resonances, so CG is no longer appropriate in general. The electrostatic chapter therefore teaches a solver pattern, not a universal linear-algebra prescription.
+
+\exercise{Assemble a one-dimensional linear finite-element stiffness matrix and compare it with a finite-volume matrix.}
+\exercise{Construct a corner-domain manufactured solution with reduced regularity and measure local versus global convergence.}
+\exercise{Estimate storage and solve cost for a dense boundary-integral matrix and propose a fast alternative.}
+\exercise{Explain why the solver choice must follow the matrix properties rather than the physical field name.}
+
+\section{Worked study and exercises}
+For parallel plates at $x=0,L$ with potentials $0$ and $V_0$ and $\rho=0$, the exact solution is $\phi=V_0x/L$ and the field is uniform. First solve this case, then add a localized Gaussian charge and compare the perturbation with the Green-function solution in a large domain. Refine the grid while keeping the Gaussian width resolved by at least ten cells.
+
+\exercise{Derive the five-point stencil by integrating fluxes over a cell. Explain why arithmetic averaging of $\epsilon$ is less reliable than harmonic averaging at a high-contrast interface.}
+\exercise{Implement CG and Jacobi-preconditioned CG. Plot iteration count against $h^{-1}$ and test whether the stopping tolerance is tighter than the discretization error.}
+\project{Build a capacitor with a dielectric inclusion. Measure capacitance from stored electrostatic energy, $U=\tfrac12\int\epsilon|\mathbf E|^2\dd V$, and compare it with $Q/V$.}

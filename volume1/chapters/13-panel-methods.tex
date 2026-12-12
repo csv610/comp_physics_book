@@ -1,0 +1,23 @@
+\chapter{Panel Methods for Airfoils}
+\prerequisites{Vector calculus, potential flow, linear systems, geometry, and Chapters 3--4.}
+\learninggoals{You should be able to generate a closed airfoil boundary, derive panel influence coefficients, impose Kutta and impermeability conditions, and assess pressure and lift convergence.}
+\section{Potential flow}
+Away from vorticity, incompressible irrotational flow has $\nabla^2\phi=0$. A boundary distribution of sources and a global circulation can satisfy the no-penetration condition around an airfoil.
+The velocity is $u=\nabla\phi$, and the impermeability condition is $u\cdot n=0$ on the body. Superposition turns this boundary condition into a linear relation among panel strengths. A circulation is needed to select the physically relevant lifting solution; without a trailing-edge condition, the inviscid equations admit a family of circulations.
+\section{Discretization}
+Divide the surface into panels, assemble influence coefficients at collocation points, and impose the Kutta condition at the trailing edge. The dense system is small enough for robust LU factorization in ordinary airfoil studies.
+Use a consistent orientation so outward normals and positive circulation have known signs. Analytic influence integrals for constant-strength source or vortex panels are preferable to evaluating nearly singular kernels by naive quadrature. Collocation points should not lie on panel endpoints. Inspect the matrix condition number as panels cluster near the leading and trailing edges.
+\section{Kutta condition and convergence}
+The Kutta condition removes the velocity singularity at a sharp trailing edge, commonly by equating the upper and lower tangential velocities there. After solving, compute tangential velocity at multiple surface points, apply Bernoulli's relation $C_p=1-(V_t/U_\infty)^2$, and integrate pressure with the panel normals. Lift convergence can be good while pointwise pressure remains noisy, so check both.
+\section{Outputs and limits}
+Tangential velocity gives $C_p$, circulation gives lift, and surface integration gives forces and moments. Inviscid panels do not predict skin friction, separation, or stall.
+The lift slope of a thin, attached, subsonic flow should approach the classical small-angle trend as the geometry and panel count become appropriate. Disagreement may result from sign conventions, an incorrect Kutta row, geometry self-intersection, or insufficient wake modeling. A panel result is therefore a potential-flow prediction, not a complete aerodynamic measurement.
+\project{Generate NACA 0012 coordinates, compute a lift curve, and verify convergence with panel count.}
+\section{Influence coefficients and geometry checks}
+Classical potential-flow discretizations and their limitations are discussed in \cite{anderson1995}.
+For each panel, transform the collocation point into local coordinates before evaluating a source or vortex kernel, then rotate the induced velocity back to global coordinates. Diagonal and near-diagonal coefficients require analytic limits or singular quadrature. Check that the polygon is closed, panels do not cross, normals point outward, and the trailing edge is represented by neighboring panels. Test zero angle of attack on a symmetric airfoil before trusting a lift curve.
+The listing solves a small source-panel system on a circle and reports its residual. It is a prerequisite test, not an airfoil/Kutta lift solver.
+\lstinputlisting{code/cpp23/panel.cpp}
+\chaptersummary{Panel methods solve a boundary-value problem for inviscid potential flow. Geometry orientation, singular-kernel evaluation, circulation selection, conditioning, and the Kutta condition control the result; viscous separation remains outside the model.}
+\studentguide{airfoil prediction}{Panel methods demonstrate how a boundary condition can replace a full flow-field calculation when the physical assumptions permit it.}{Do not interpret inviscid pressure as a complete aerodynamic prediction; separation, skin friction, and stall are missing.}{Why can a mathematically valid potential flow fail to describe a real airfoil?}
+\chapterlaboratory{potential aerodynamics}{panel geometry and strengths}{collocation and LU factorization}{pressure and lift}

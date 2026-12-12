@@ -1,0 +1,246 @@
+\usepackage[a4paper,margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{hyperref}
+\usepackage{microtype}
+\definecolor{codebg}{RGB}{246,248,250}
+\lstset{language=C++,basicstyle=\ttfamily\small,backgroundcolor=\color{codebg},frame=single,breaklines=true,columns=fullflexible,keywordstyle=\color{blue!60!black},commentstyle=\color{green!40!black},showstringspaces=false}
+\hypersetup{colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black}
+\newtheorem{definition}{Definition}[chapter]
+\newtheorem{theorem}{Theorem}[chapter]
+\newtheorem{remark}{Remark}[chapter]
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\dd}{\,\mathrm{d}}
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\exercise}[1]{\paragraph{Exercise.} #1}
+\newcommand{\project}[1]{\paragraph{Computational project.} #1}
+\newcommand{\learninggoals}[1]{\subsection*{Learning goals}#1}
+\newcommand{\prerequisites}[1]{\subsection*{Prerequisites}#1}
+\newcommand{\chaptersummary}[1]{\subsection*{Chapter summary}#1}
+\newcommand{\hint}[1]{\paragraph{Hint.} #1}
+\newcommand{\studentguide}[4]{%
+\section*{Student guide}
+\subsection*{Why #1 matters}
+#2
+\subsection*{A worked path}
+Start with the smallest case for which the answer is known. Write the physical
+quantity in units, reduce the model to a dimensionless form, and calculate one
+step by hand before writing a loop. Then compare the program with the hand
+calculation, increase the resolution, and only afterward study an interesting
+parameter regime. This order turns debugging into a sequence of questions with
+known answers.
+\subsection*{Common mistake and recovery}
+#3 When a result looks surprising, check dimensions, signs, initial and boundary
+conditions, timestep or grid restrictions, and whether the diagnostic is being
+computed from the same state as the plotted quantity. Reduce the problem to one
+dimension or one particle, print intermediate values, and compare against a
+limiting case before changing the algorithm.
+\subsection*{Questions students often ask}
+\paragraph{#4} The answer is usually found by separating model assumptions from
+discretization choices. Ask which equation is being solved, which information is
+discarded by the discretization, and which diagnostic would distinguish the two.
+\paragraph{What should I change first?} Change one thing at a time, preserve the
+original output, and record the expected direction of the change before running.
+\paragraph{How do I know the answer is believable?} Require agreement with a
+known limit, a refinement trend, an independent diagnostic, and a stated
+uncertainty. A smooth plot alone is not evidence.
+\subsection*{Self-check}
+Explain the method without looking at the chapter: what is the state, what is
+the update, what can become unstable, what quantity should be checked, and what
+assumption limits the physical interpretation? If any answer is missing, rerun
+the smallest example and annotate the code until the connection is explicit.
+}
+\newcommand{\codeblock}[1]{\begin{quote}\small\ttfamily\raggedright #1\end{quote}}
+% A ten-unit laboratory used by every chapter.  The arguments make the
+% common numerical workflow concrete without hiding the chapter's model.
+\newcommand{\chapterlaboratory}[4]{%
+\clearpage
+\section*{Chapter laboratory: #1}
+This laboratory turns the ideas of this chapter into a reproducible computational
+experiment.  The state variables are denoted by #2, the principal numerical
+method by #3, and the primary diagnostic by #4.  Work through the units in order:
+each one produces an artifact that is used by the next.  Keep a short laboratory
+notebook containing equations, units, compiler options, tolerances, and figures.
+
+\subsection*{1. State the question and the scale hierarchy}
+Begin with one falsifiable question.  Examples include whether a conserved
+quantity remains bounded, whether a measured rate approaches a known limit, or
+whether a resolved feature survives refinement.  List the largest and smallest
+physical scales, the observation time, and the scale that the grid or particles
+can actually resolve.  A calculation is under-resolved when its conclusion
+depends on features below the smallest represented scale.
+
+Choose characteristic scales $L$, $T$, and $U=L/T$.  Replacing $x=Lx^*$ and
+$t=Tt^*$ exposes dimensionless groups.  This is not cosmetic: it prevents a
+large coefficient from being mistaken for a difficult physical regime and makes
+results transferable between unit systems.  Record which parameters are fixed,
+which are varied, and which are measured.
+\exercise{Write a one-sentence question for a #1 experiment and list three
+quantities that would falsify your first interpretation.}
+
+\clearpage
+\subsection*{2. Derive the discrete problem}
+Write the continuous balance law before choosing a data structure.  Identify
+the unknown, its domain, initial data, boundary data, and any algebraic
+constraints.  Integrate or average the equation over a cell, control volume, or
+time interval before approximating derivatives.  This route makes signs and
+boundary fluxes visible and usually produces a more robust discrete scheme.
+
+For a generic evolution equation, the semi-discrete form can be written
+\[
+\frac{d\mathbf y}{dt}=\mathbf F_h(\mathbf y;\mu),\qquad
+\mathbf y^{n+1}=\Phi_{\Delta t}(\mathbf y^n).
+\]
+The subscript $h$ records spatial, particle, or quadrature resolution.  State
+which terms are exact in the implementation and which are approximated.  If a
+solver uses a tolerance, distinguish that algebraic tolerance from truncation
+error and roundoff.
+\exercise{Derive one discrete identity that should hold exactly, or nearly so,
+for the #2 state.  What boundary terms prevent exact conservation?}
+
+\clearpage
+\subsection*{3. Make the method stable before making it fast}
+Every update has a stability region.  For a test mode with eigenvalue $\lambda$,
+an explicit method applies a factor $R(\lambda\Delta t)$; stability requires
+$|R|\leq1$ for the modes that the discretization can represent.  Estimate the
+most restrictive mode and choose a safety factor.  If the resulting step is
+unacceptably small, consider an implicit, semi-implicit, multirate, or geometric
+method rather than silently violating the condition.
+
+Stability does not guarantee accuracy.  A strongly damped method may be stable
+while erasing the phenomenon being measured.  Conversely, a conservative method
+may preserve a wrong invariant if the force or flux was coded incorrectly.
+Perform a short stability sweep before a long production run and save the
+failure boundary as part of the result.
+\codeblock{for each step: compute\_rhs(state, rhs); update(state, rhs, dt);
+check\_finite(state); record(step).}
+\exercise{Predict the largest stable timestep for #3, then measure it.  Explain
+any difference between the predicted and observed boundary.}
+
+\clearpage
+\subsection*{4. Reference implementation}
+Write a deliberately plain reference version before adding parallelism or an
+accelerated data structure.  Give each routine one responsibility: construct
+the initial state, apply the operator, advance one step, compute diagnostics,
+and write output.  The reference version is not throw-away code; it is the
+oracle against which optimized versions are tested on small inputs.
+
+Use contiguous storage when neighboring values are accessed together.  Make
+units explicit in names or comments, avoid hidden global parameters, and pass
+random generators by value or reference deliberately.  A restart file should
+contain enough information to reproduce the next update, including time,
+step-size history, and any adaptive controller state.
+\codeblock{State y = initialize(parameters); for t until final\_time:
+measure(y); write(t, y); y = advance(y, dt).}
+\exercise{List the functions your reference implementation needs and assign a
+unit test to each one.}
+
+\clearpage
+\subsection*{5. Verification tests}
+Use tests that isolate one source of error.  Start with an exact solution or a
+manufactured solution, then test a limiting case, a symmetry, and a conservation
+law.  Compare fields at common coordinates and times; comparing plots by eye is
+not a convergence test.  For resolutions $h,2h,4h$, estimate
+\[
+p_{\rm obs}=\log_2\left(\frac{\|q_h-q_{2h}\|}{
+\|q_{2h}-q_{4h}\|}\right).
+\]
+Use several norms because a global norm can hide a localized defect.
+
+Test failure modes as intentionally as success cases: zero input, one particle,
+an empty domain, a very small timestep, and a parameter at a physical boundary.
+Assertions should name the violated assumption.  A test that merely checks that
+the program terminates is not a scientific test.
+\exercise{Design a three-resolution convergence table for #4.  Which result
+would make you reject the implementation?}
+
+\clearpage
+\subsection*{6. Diagnostics and uncertainty}
+The reported observable is an estimator, not the state itself.  Define it
+mathematically, specify its sampling interval, and report a statistical or
+deterministic uncertainty.  For a time series, remove transients and estimate
+correlation before computing an error bar.  For a deterministic refinement,
+separate discretization error from solver tolerance and floating-point error.
+
+The diagnostic #4 should be computed in more than one way when possible.  For
+example, calculate a balance from both local fluxes and a global integral, or
+calculate a frequency from both a spectrum and successive crossings.  Agreement
+between independent diagnostics is stronger evidence than a single smooth plot.
+\exercise{Give two independent definitions of #4 and describe a situation in
+which they would disagree for a numerical reason rather than a physical one.}
+
+\clearpage
+\subsection*{7. Resolution and parameter studies}
+Do not vary a physical parameter while leaving numerical resolution fixed if the
+parameter changes the smallest scale.  A fair sweep holds dimensionless
+resolution numbers comparable.  Separate a convergence study, which varies $h$
+or $\Delta t$, from a sensitivity study, which varies $\mu$.  Mixing the two
+makes a numerical trend look physical.
+
+Use a design that reveals interactions: a coarse grid may be adequate at one
+parameter value and inadequate at another.  Store one row per run in a table
+with parameters, resolution, runtime, solver iterations, and diagnostics.  A
+plot should be generated from that table, never from values copied by hand.
+\exercise{Design a $3\times3$ study with two physical parameters and one
+resolution check.  What must remain constant?}
+
+\clearpage
+\subsection*{8. Performance without changing the answer}
+Measure a baseline before optimizing.  Record wall time, memory, throughput,
+and the fraction spent in the dominant kernel.  Optimize data movement first:
+contiguous arrays, fewer allocations, and predictable access often beat a more
+complicated algorithm on small problems.  Then consider blocking, vectorization,
+threading, or a tree or fast-transform method.
+
+Every optimization needs a numerical equivalence test against the reference
+implementation.  Compare tolerances, not bit patterns, unless bitwise
+reproducibility is a requirement.  Parallel reductions can change the last bits;
+report whether that affects the scientific observable.  A speedup that changes
+the convergence curve is a new algorithm and needs new verification.
+\codeblock{t0 = clock(); run(reference, input); elapsed = clock() - t0;
+report(elapsed, memory, error).}
+\exercise{Choose one performance metric for #3 and one correctness metric for
+#4.  Explain why maximizing only the first is unsafe.}
+
+\clearpage
+\subsection*{9. Reproducible reporting}
+A complete result includes source revision, compiler and optimization flags,
+hardware, parameters, resolution, timestep policy, random seed, and output
+format. Include the command used to run the program and a script that rebuilds
+the figure from raw data. Preserve failed runs when they reveal a stability or
+model boundary. Record negative results rather than selecting only attractive
+frames.
+
+Write captions that state what is plotted, the units, the resolution, and the
+uncertainty. Explain which features are resolved and which are model assumptions.
+When comparing with an external result, align definitions and nondimensional
+units before comparing numbers.
+\exercise{Draft a reproducibility record for a #1 calculation that another
+researcher could execute without asking you a question.}
+
+\clearpage
+\subsection*{10. Extended exercises and project}
+\begin{enumerate}
+\item Derive the method for a simplified version of the #1 model and identify
+the first approximation made.
+\item Implement the reference update for #2 and compare it with a second-order
+variant of #3.
+\item Construct a manufactured solution and measure the observed order.
+\item Break one boundary condition deliberately and diagnose the symptom using
+#4 rather than a visual inspection.
+\item Repeat the calculation in single and double precision.  Identify the
+precision-limited regime.
+\item Optimize the dominant kernel and compare speed, memory, and error.
+\item Write a restart test: stop halfway, restart, and compare the final state.
+\item Perform a parameter sweep with three independent seeds or initial states.
+\item Prepare a two-page report with equations, code design, convergence table,
+uncertainty, and limitations.
+\end{enumerate}
+\project{Build a complete #1 study using #3.  Your submission must include the
+reference implementation, tests, raw data, generated figures, and a discussion
+of whether #4 is limited by physics, discretization, or arithmetic.}
+}

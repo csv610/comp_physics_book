@@ -1,0 +1,234 @@
+\chapter{Data Assimilation and Parameter Estimation}\label{ch:assimilation}
+\furtherreading{The ensemble-filter framework follows \cite{evensen2009}.}
+\learninggoals{Derive the Kalman update, implement an ensemble filter, understand forecast--analysis cycles, and diagnose errors caused by sparse observations and finite ensembles.}
+\prerequisites{Linear algebra, probability, dynamical systems, and least squares.}
+\pitfalls{Using the wrong observation covariance, trusting a small ensemble without inflation or localization checks, and confusing forecast skill with analysis fit.}
+
+\section{State-space model}
+Write $x_k=M_k(x_{k-1})+w_k$ and $y_k=H_kx_k+v_k$, with model error $w_k$ and observation error $v_k$. For a linear Gaussian system the Kalman forecast is $x_k^f=F_kx_{k-1}^a$ and $P_k^f=F_kP_{k-1}^aF_k^T+Q_k$. The analysis update is
+\begin{align}
+ K_k&=P_k^fH_k^T(H_kP_k^fH_k^T+R_k)^{-1},\\
+ x_k^a&=x_k^f+K_k(y_k-H_kx_k^f),\\
+ P_k^a&=(I-K_kH_k)P_k^f.
+\end{align}
+The innovation $y-Hx^f$ is a central diagnostic: its covariance should agree with $HP^fH^T+R$ when the model and errors are calibrated.
+
+\section{Ensemble methods}
+An ensemble represents the forecast covariance by anomalies $A$ and $P\approx AA^T/(N_e-1)$. The ensemble Kalman filter propagates each member, then updates using the sample cross-covariance. Perturbed observations preserve the correct covariance in expectation; deterministic square-root filters avoid that extra noise. Nonlinear models are handled by propagating the ensemble, not by pretending the map is linear.
+
+Small ensembles produce spurious long-range correlations. Localization damps correlations by distance; inflation increases ensemble spread to compensate for under-dispersive forecasts. Both are tunable modelling choices. Perform rank histograms, innovation checks, and forecast skill tests before tuning only for a preferred time series.
+
+\section{Parameters and smoothing}
+Augment the state with static parameters, $z=(x,\theta)$, and supply physically meaningful parameter dynamics such as a small random walk. Parameter estimates can collapse prematurely if ensemble variance vanishes. Smoothing uses future observations to revise past states and is often more informative for parameter estimation than filtering.
+
+\diagnostic{Compare innovation mean, innovation variance, ensemble spread, and forecast error over withheld observations. Calibration means that nominal 90\% intervals contain the truth approximately 90\% of the time, not that the analysis curve looks smooth.}
+\section{Worked example: scalar filter}
+For $x_{k+1}=ax_k+w_k$ and $y_k=x_k+v_k$, the scalar forecast variance is $P^f=a^2P^a+Q$ and the gain is $K=P^f/(P^f+R)$. Iterate the variance recursion independently of the ensemble and compare it with the sample ensemble variance. This is a cheap test of indexing, perturbation conventions, and the placement of process noise.
+
+For nonlinear systems, reserve observations for validation at the start of a study. Tune inflation or localization on a training interval, then freeze them and report forecast skill on the held-out interval. Otherwise the filter can appear calibrated merely because its tuning has absorbed the test data.
+
+\section{Parameter estimation}
+For a static parameter $\theta$, augmented-state filtering needs a parameter evolution such as $\theta_{k+1}=\theta_k+\xi_k$. The variance of $\xi_k$ controls adaptation: zero prevents learning after initialization, while large variance makes estimates chase observation noise. State this artificial evolution as part of the prior model and perform a sensitivity study.
+
+\section{Derivation of the Kalman update}
+Let the forecast state be Gaussian with mean $x^f$ and covariance $P^f$, and let the observation model be $y=Hx+v$ with $v\sim N(0,R)$. The joint covariance of $(x,y)$ is
+\begin{equation}
+\begin{pmatrix}
+P^f & P^fH^T\\
+HP^f & HP^fH^T+R
+\end{pmatrix}.
+\end{equation}
+Conditioning this joint Gaussian gives the Kalman gain and analysis equations. This derivation explains why the innovation covariance is $HP^fH^T+R$, and why an observation with large $R$ receives little weight.
+
+\subsection{Joseph form}
+Finite precision can make the simplified covariance update lose symmetry or positive semidefiniteness. The Joseph form,
+\begin{equation}
+P^a=(I-KH)P^f(I-KH)^T+KRK^T,
+\end{equation}
+is algebraically equivalent but numerically safer. Square-root filters propagate a factor of the covariance and can be more stable for large systems.
+
+\section{Ensemble covariance and sampling error}
+With ensemble anomalies $A$, the sample covariance has rank at most $N_e-1$. A state with millions of degrees of freedom therefore receives a low-rank update. Sampling correlations outside the physical influence region are spurious. Localization applies a taper to the covariance or to the observation influence; the taper radius should be justified by physical propagation scales or a sensitivity study.
+
+Inflation can be multiplicative, additive, or adaptive. Multiplicative inflation $A\leftarrow\alpha A$ increases spread but does not add new directions. Additive model perturbations can restore missing subspace directions, at the cost of introducing another uncertainty model.
+
+\section{Smoothing and delayed observations}
+Filtering estimates the current state using past data. Smoothing estimates a past state using future data and can reduce uncertainty substantially in parameter estimation. A fixed-interval smoother stores forecast and analysis ensembles or uses a backward recursion. It should be evaluated on a time window with observations withheld from the tuning process.
+
+\section{Lorenz-63 laboratory}
+Use
+\begin{equation}
+\dot x=\sigma(y-x),\quad \dot y=x(\rho-z)-y,\quad
+\dot z=xy-\beta z
+\end{equation}
+with standard chaotic parameters. Integrate an ensemble, observe one or two components with noise, and vary cadence. Report RMSE, ensemble spread, rank histograms, innovation statistics, and forecast horizon. A filter that tracks the truth closely but has negligible spread is overconfident.
+
+\begin{lstlisting}[language=C++,caption={Ensemble forecast--analysis cycle}]
+for (Member& member : ensemble)
+    member.state = model_step(member.state, dt);
+Matrix A = anomalies(ensemble);
+Matrix Pf = A * transpose(A) / (Ne - 1);
+Matrix K = Pf * transpose(H)
+         * inverse(H * Pf * transpose(H) + R);
+for (Member& member : ensemble)
+    member.state += K * (observation - H * member.state);
+\end{lstlisting}
+
+\exercise{Derive the scalar variance recursion and find its steady-state value.}
+\exercise{Generate an ensemble covariance with a known long-range spurious correlation and test a localization taper.}
+\exercise{Compare perturbed-observation and deterministic square-root updates on a linear Gaussian system.}
+\exercise{Assimilate Lorenz-63 observations with a withheld validation interval and report coverage rather than only RMSE.}
+
+\section{Observation operators}
+An observation operator maps a model state to the quantity actually measured. It may interpolate a field, average over a sensor footprint, integrate along a line of sight, or apply a nonlinear instrument response. Implement and test it independently with analytic fields. An apparently poor filter can be caused by an incorrectly coded observation operator rather than by the forecast model.
+
+\section{Model error}
+The Kalman equations distinguish process noise $Q$ from observation noise $R$. Increasing $R$ reduces observation influence; increasing $Q$ increases forecast uncertainty and therefore increases gain. Model error can be additive, parameterized, or represented by stochastic forcing. Tune it with innovation statistics and withheld forecasts, not by forcing the analysis to follow every observation.
+
+\section{Localization and physical distance}
+Localization is not always based on Euclidean distance. A wave model may have anisotropic influence; a fluid may require along-flow distances; a network model uses graph distance. The taper must respect the model's causal structure. Compare localized and unlocalized covariance on a synthetic field with a known correlation length.
+
+\section{Ensemble collapse}
+Repeated assimilation can shrink ensemble spread until the filter becomes overconfident and loses track of the truth. Inflation, additive noise, rejuvenation, and resampling address different causes. Plot spread, RMSE, and innovation variance over time. A good filter has calibrated spread, not merely small RMSE.
+
+\section{Smoothing and parameter learning}
+A parameter may be weakly informed by one observation but strongly informed by a sequence. Augmented-state filters can suffer from parameter variance collapse; particle methods can suffer from degeneracy. Use delayed observations or a smoother when the parameter affects the trajectory globally. Compare parameter posterior evolution with a batch optimization or MCMC reference on a low-dimensional test.
+
+\section{Assimilation experiment design}
+Vary cadence, sensor placement, noise, ensemble size, localization radius, and inflation in a factorial or space-filling design. Define training and validation intervals before running the sweep. Report computational cost as well as skill. More observations are not always better if their errors are correlated but treated as independent.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{lll}
+\toprule
+Diagnostic & Expected use & Failure\\
+\midrule
+Innovation mean & bias & model/observation offset\\
+Innovation variance & calibration & wrong $Q$ or $R$\\
+Spread/RMSE & ensemble reliability & collapse/overdispersion\\
+Rank histogram & distributional calibration & nonuniformity\\
+Forecast skill & prediction & overfitting/tuning\\
+\bottomrule
+\end{tabular}
+\caption{Data-assimilation diagnostics.}
+\end{table}
+
+\exercise{Construct an observation operator for a cell average and test it on a linear field.}
+\exercise{Show how scalar gain changes as $Q$ and $R$ vary.}
+\exercise{Compare two localization metrics for an anisotropic advection model.}
+\exercise{Tune inflation on one interval and evaluate coverage on another.}
+\project{Complete an ensemble-assimilation study with observation-operator tests, model-error sensitivity, localization, inflation, and withheld forecast validation.}
+
+\section{Worked problem 1: scalar Kalman filter}
+Choose known $a$, $Q$, and $R$ and compute the analytic covariance recursion. Implement the filter and compare mean, variance, innovation, and coverage with the analytic result. Vary observation noise and process noise separately. This case catches misplaced forecast and analysis updates before a nonlinear model is introduced.
+
+\section{Worked problem 2: nonlinear oscillator}
+Propagate an ensemble through a nonlinear damped oscillator and observe position at irregular times. Compare an ensemble update with an extended-Kalman linearization. Examine where the Gaussian approximation fails, especially near phase uncertainty and nonlinear amplitude dependence.
+
+\section{Worked problem 3: Lorenz-63}
+Assimilate one, two, and three observed components. Vary cadence and noise. Report RMSE, spread, innovation statistics, rank histograms, and forecast horizon. A filter that performs well for frequent full-state observations may fail with sparse partial observations.
+
+\section{Worked problem 4: localization}
+Construct a spatial advection or diffusion model with known correlation length. Use ensembles too small to estimate long-range correlations and compare localized radii. Measure analysis error, coverage, and computational cost. Choose radius from physical influence rather than from the best single test realization.
+
+\section{Worked problem 5: parameter estimation}
+Augment an ensemble with a damping coefficient or source amplitude. Compare filtering, smoothing, and batch least squares. Vary artificial parameter evolution noise and identify premature collapse. Validate parameter estimates on a trajectory segment not used during assimilation.
+
+\section{Assimilation design report}
+State the forecast model, observation operator, noise distributions, ensemble initialization, update variant, localization, inflation, and tuning interval. Store the full ensemble or sufficient anomalies for retrospective diagnostics. Report forecast skill on withheld observations and distinguish analysis fit from predictive skill.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{llll}
+\toprule
+Case & Truth & Diagnostic & Main variation\\
+\midrule
+Scalar & analytic filter & mean/variance & $Q,R$\\
+Oscillator & synthetic state & nonlinearity & cadence\\
+Lorenz-63 & chaotic truth & RMSE/coverage & observed components\\
+Localization & known correlation & spread/error & radius\\
+Parameter & known coefficient & posterior/forecast & evolution noise\\
+\bottomrule
+\end{tabular}
+\caption{A complete data-assimilation sequence.}
+\end{table}
+
+\exercise{Derive the steady-state scalar Kalman variance and gain.}
+\exercise{Compare ensemble and linearized updates for a nonlinear oscillator.}
+\exercise{Use rank histograms to diagnose under-dispersive Lorenz-63 ensembles.}
+\exercise{Tune localization on one interval and evaluate it on withheld observations.}
+\project{Prepare a data-assimilation paper with analytic filter verification, nonlinear state estimation, localization, parameter learning, and forecast validation.}
+
+\section{Interpreting the evidence}
+\paragraph{Scalar filter.} Derive the covariance recursion independently of the state recursion. If the ensemble variance differs from the analytic value, first check whether process noise is added before or after the observation update. Coverage should be evaluated over repeated truths, not from one trajectory.
+
+\paragraph{Observation operator.} Test interpolation, averaging, and nonlinear response with analytic states. An operator that is correct at grid points may be wrong at sensor locations between grid points. Include observation error correlation if sensors share calibration or environmental noise.
+
+\paragraph{Model error.} Innovation bias suggests a systematic error in the model or observation operator; innovation variance mismatch suggests incorrect $Q$, $R$, or ensemble spread. Changing inflation to remove a mean bias is usually the wrong fix. Diagnose mean and covariance separately.
+
+\paragraph{Localization.} A radius that improves RMSE on one realization can damage coverage elsewhere. Use physical propagation length, training/validation intervals, and sensitivity to radius. For anisotropic models, test a metric aligned with the dynamics.
+
+\paragraph{Parameter learning.} Artificial random-walk noise is a prior on parameter evolution. Too little noise causes collapse; too much causes noise chasing. A smoother or batch posterior can provide a reference for the filter's parameter estimate.
+
+\paragraph{Forecast validation.} Analysis error is conditioned on observations and can be small even when forecasts are poor. Evaluate forecasts at lead times without assimilating intervening data. Report skill relative to a baseline such as persistence or climatology.
+
+\paragraph{Extension.} Add intermittent missing observations and outliers. Compare a Gaussian update with a robust likelihood or observation screening rule. Report how missingness and outliers affect calibration, not only RMSE.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{lll}
+\toprule
+Claim & Required check & Warning\\
+\midrule
+Filter correct & analytic scalar & wrong noise order\\
+Operator correct & analytic field & interpolation bias\\
+Errors calibrated & innovation/coverage & wrong $Q,R$\\
+Localization valid & validation interval & overfitting\\
+Parameters learned & smoother/reference & collapse\\
+\bottomrule
+\end{tabular}
+\caption{Data-assimilation solution and calibration diagnostics.}
+\end{table}
+
+\exercise{Diagnose a filter whose innovation mean is nonzero but variance is correct.}
+\exercise{Test an observation operator at off-grid sensor locations.}
+\exercise{Compare analysis and forecast coverage under missing observations.}
+\exercise{Use a smoother as a reference for an augmented-state parameter filter.}
+
+\section{Decision notebook}
+Start an assimilation experiment by specifying the forecast time, observation time, and analysis time conventions. Many apparent filter bugs are off-by-one errors in when the observation is applied. Store forecast ensemble, observation, innovation, analysis ensemble, and parameter settings for every cycle in a compact diagnostic file.
+
+Before tuning, run an observation-operator test and an analytic scalar filter. Then use a nonlinear model with synthetic truth and known noise. Reserve a validation interval. A tuning table should list ensemble size, inflation, localization, cadence, RMSE, spread, coverage, and runtime; selecting only the smallest RMSE can create an overconfident filter.
+
+When observations are correlated, represent the covariance explicitly or transform the data to a whitened basis. Treating many correlated measurements as independent can overwhelm the forecast and produce an analysis that follows noise. Innovation covariance and rank histograms reveal this failure.
+
+\exercise{Write a time-index table for one forecast--observation--analysis cycle.}
+\exercise{Design a diagnostic file that permits post hoc innovation and coverage analysis.}
+\exercise{Compare RMSE-only tuning with a criterion that includes coverage and runtime.}
+
+\section{Extended study notes}
+Data assimilation is an online inference problem, so computational shortcuts affect the posterior as observations arrive. A filter's tuning must be frozen before the validation interval. Otherwise observation cadence, inflation, and localization may be selected to fit the very data used to claim skill.
+
+The innovation is both a diagnostic and a design signal. Persistent bias can identify an unobserved forcing or an observation offset. Excess variance can indicate underestimated model error, observation correlation, or over-dispersive ensembles. Inspect innovation autocorrelation; a white innovation sequence is a stronger calibration target than matching its mean alone.
+
+For nonlinear chaotic systems, forecast horizon is often more interpretable than long-time RMSE. Report the lead time at which the ensemble loses useful information, and compare with a baseline forecast. A filter that appears stable because it assimilates very frequently may fail under the cadence required by a real sensor.
+
+Parameter estimates should be validated through predictions. A parameter can fit past observations while compensating for model error and fail on a changed forcing. Smoothing and batch inference are useful references because they expose this compensation more clearly than a single forward filter.
+
+\exercise{Derive the scalar Kalman gain and examine its limits as observation noise tends to zero or infinity.}
+\exercise{Implement an ensemble filter for $x_{k+1}=0.9x_k+w_k$ and identify the ensemble size at which sampling noise becomes visible.}
+\project{Assimilate noisy observations of the Lorenz-63 flow. Vary observation cadence, ensemble size, localization, and inflation; report both state RMSE and interval coverage.}
+
+\section{Graduate review}
+Derive the Kalman update, implement an ensemble forecast--analysis cycle, and diagnose innovation, spread, coverage, localization, and inflation. Explain how parameter evolution noise changes the posterior and why withheld forecast skill is more informative than analysis fit alone.
+
+\section{Design exercise}
+Design an observing schedule under a fixed sensor budget. Use a pilot ensemble to estimate forecast uncertainty growth, then compare candidate cadences and locations using withheld forecast skill and interval coverage. Include observation outages and one outlier scenario. The chosen design should be justified by the future decision, not simply by the number of observations.
+
+\section{Chapter synthesis worksheet}
+Record the forecast and analysis time convention, observation operator, $Q$, $R$, ensemble initialization, update variant, localization, inflation, cadence, tuning interval, and validation interval. Report innovation statistics, spread, RMSE, coverage, and forecast skill. A close analysis fit without calibrated spread is not a successful assimilation system.
+
+For parameters, include a batch or smoother reference where feasible and validate on a forcing or observation interval not used in tuning. State whether missing observations and outliers are part of the intended operating regime.
+
+\section{Advanced extension: robust observations}
+Replace the Gaussian observation likelihood with a heavy-tailed model or a mixture containing an outlier component. Compare the resulting analysis with an innovation-screening rule. Test both on synthetic observations with known outliers and report whether the filter preserves calibration when no outliers are present.

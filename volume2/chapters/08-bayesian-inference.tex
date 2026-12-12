@@ -1,0 +1,216 @@
+\chapter{Bayesian Inference and Monte Carlo}\label{ch:bayes}
+\furtherreading{The modeling and convergence conventions follow \cite{gelman2013}.}
+\learninggoals{Construct a likelihood, interpret priors as regularization, implement Metropolis sampling, and assess mixing and effective sample size rather than judging convergence by appearance.}
+\prerequisites{Probability, statistics, linear algebra, and basic numerical integration.}
+\pitfalls{Using an unnormalized likelihood for model comparison, mistaking a trace plot for convergence, and reporting dependent samples as independent evidence.}
+
+\section{Posterior construction}
+Bayes' rule is $p(m\mid d)\propto p(d\mid m)p(m)$. For $d=Gm+\eta$, Gaussian noise $\eta\sim N(0,C_d)$ and Gaussian prior $m\sim N(m_0,C_m)$ produce a Gaussian posterior. Its mean minimizes a weighted least-squares objective with a quadratic prior penalty, making the connection to Tikhonov explicit. Nonlinear forward models generally produce skewed, multimodal, or bounded posteriors.
+
+Always write the likelihood in the variables actually measured. Correlated observations require $C_d^{-1}$, not independent residuals. Include the normalization when comparing models or noise levels. Priors should be stated with units, support, and a rationale; a wide uniform prior is not automatically noninformative.
+
+\section{Metropolis--Hastings}
+Given current state $m$, propose $m'\sim q(m'\mid m)$ and accept with
+\begin{equation}
+ \alpha=\min\left(1,\frac{p(d\mid m')p(m')q(m\mid m')}{p(d\mid m)p(m)q(m'\mid m)}\right).
+\end{equation}
+For a symmetric random walk the proposal ratio cancels. Work in log density and reject nonfinite states. Adapt a proposal during warm-up only; changing it after collecting samples invalidates the usual Markov-chain interpretation.
+
+Autocorrelation reduces information. For scalar $g$, estimate integrated autocorrelation time $\tau_{\rm int}=1/2+\sum_{\ell\ge1}\rho_\ell$ with a principled truncation, and use $N_{\rm eff}\approx N/(2\tau_{\rm int})$. Run multiple dispersed chains and compare within- and between-chain variance. Trace plots, acceptance rate, and $\widehat R$ are evidence, not proofs.
+
+Hamiltonian Monte Carlo uses gradients to move through long posterior contours and can outperform random walks in high dimensions. Its implementation requires a differentiable, tested log posterior and a reversible, volume-preserving integrator such as leapfrog.
+
+\diagnostic{Validate a sampler against a known Gaussian posterior. Compare sample means, covariance, autocorrelation, and tail probabilities; this test catches proposal, sign, and burn-in errors before an expensive forward model is introduced.}
+\section{Worked example: a Gaussian target}
+For $p(x)\propto\exp(-x^2/2)$, use a proposal $x'=x+s z$ with $z\sim N(0,1)$. Because the proposal is symmetric, accept with $\min(1,\exp[-(x'^2-x^2)/2])$. The exact mean and variance are zero and one. Run the chain for several $s$, discard a predeclared warm-up, and compare the estimated variance and effective sample size. This is a sampler test, not merely a demonstration of a histogram.
+
+For a physical model, separate prior predictive and posterior predictive checks. Draw parameters from the prior and generate synthetic observations before fitting real data; this reveals implausible scales and units. After fitting, generate replicated observations and compare features such as peak location, variance, or spectral slope. A posterior that fits the data but fails a predictive check indicates model discrepancy rather than a sampling failure.
+
+\section{Reparameterization and model comparison}
+Strong posterior correlations slow random-walk chains. Centering, scaling, or transforming positive parameters to logarithms can improve geometry, but the Jacobian of a nonlinear transformation belongs in the density if the target is expressed in transformed coordinates. Model comparison requires a stated predictive criterion or marginal likelihood calculation; comparing posterior maxima is not Bayesian model comparison.
+
+\section{Likelihoods in physical models}
+For independent Gaussian observations with standard deviations $\sigma_i$,
+\begin{equation}
+\log p(d\mid m)=-\frac12\sum_i
+\left[\frac{d_i-F_i(m)}{\sigma_i}\right]^2
+-\sum_i\log\sigma_i-\frac{n}{2}\log(2\pi).
+\end{equation}
+The normalization is irrelevant for optimizing $m$ when $\sigma_i$ is fixed, but it matters when inferring noise scales or comparing models. Correlated errors replace the sum by a quadratic form with covariance $C_d$; use a Cholesky factor rather than explicitly forming $C_d^{-1}$.
+
+\section{Diagnostics beyond trace plots}
+The autocorrelation function estimates how quickly a chain forgets its starting state. Thinning does not create information; it merely discards correlated samples. Prefer longer chains and report effective sample size. Rank-normalized split-$\widehat R$ compares chains after splitting them and is useful for scale and tail convergence, but multimodal chains can all appear stable while failing to move between modes.
+
+Posterior predictive checks compare replicated data to observed summaries. Prior predictive checks should be performed before fitting because they reveal unit mistakes and implausible prior scales. Simulation-based calibration goes further: draw parameters from the prior, simulate data, fit the model, and check that the true parameter ranks are uniform among posterior draws.
+
+\section{Gradient-based methods}
+Hamiltonian dynamics introduces momentum $p$ and Hamiltonian $H(m,p)=-\log p(m\mid d)+\tfrac12p^TM^{-1}p$. Leapfrog approximates the dynamics while preserving volume and reversibility. The Metropolis correction removes integration error. Step size and trajectory length control acceptance and exploration; divergences or extreme energy errors indicate poor geometry or an unstable integrator.
+
+\section{Hierarchical and nuisance parameters}
+Calibration data, instrument offsets, and noise scales can be included as nuisance parameters. Marginalizing Gaussian blocks may improve mixing. Hierarchical priors partially pool related experiments while allowing variation. Centered and noncentered parameterizations behave differently when data are weak; test both on a synthetic recovery problem.
+
+\section{Worked oscillator inference}
+Generate $d_i=Ae^{-\gamma t_i}\cos(\omega t_i+\varphi)+\eta_i$ with known parameters. Fit a Gaussian posterior using a local Laplace approximation, then run multiple MCMC chains. Compare posterior correlation between $\gamma$ and $A$, predictive intervals for a future time window, and coverage over repeated synthetic datasets.
+
+\begin{lstlisting}[language=C++,caption={Log-density skeleton}]
+double log_posterior(const Vector& m) {
+    Vector r = data - forward_model(m);
+    double log_like = -0.5 * dot(r, solve_covariance(Cd, r));
+    double log_prior = -0.5 * dot(m - m0, solve_covariance(Cm, m - m0));
+    return log_like + log_prior;
+}
+\end{lstlisting}
+
+\exercise{Derive the Metropolis ratio for a non-symmetric log-normal proposal.}
+\exercise{Estimate integrated autocorrelation time for an AR(1) chain and compare it with the theoretical value.}
+\exercise{Perform a prior predictive check for a positive rate parameter under uniform, log-uniform, and log-normal priors.}
+\exercise{Compare centered and noncentered parameterizations in a hierarchical normal model.}
+
+\section{Posterior geometry}
+The curvature of the negative log posterior determines local scale and correlation. A poorly scaled parameter vector forces a random-walk sampler to use a step size small enough for the narrowest direction. Standardize parameters, inspect the Hessian or empirical covariance, and transform constrained variables. These transformations improve computation but do not alter the physical posterior when Jacobians are handled correctly.
+
+\section{Evidence and predictive comparison}
+The marginal likelihood integrates likelihood over the prior and therefore penalizes diffuse priors. It is sensitive to prior scale, which is a feature rather than a bug when the prior represents actual information. Predictive criteria such as expected log predictive density focus on future observations. Choose a criterion connected to the scientific decision; do not use a single number without checking predictive residuals.
+
+\section{Latent processes}
+A time-dependent latent state can be assigned a dynamical prior and inferred jointly with parameters. State-space models permit Kalman, particle, or Hamiltonian methods depending on linearity and dimension. Discretization of the latent process is part of the prior model: refining the timestep can change the implied prior unless its parameters are scaled consistently.
+
+\section{Simulation-based calibration}
+To test an inference implementation, draw $m_{\rm true}$ from the prior, simulate $d$, run the inference algorithm, and rank $m_{\rm true}$ among posterior samples. Uniform ranks across repeated experiments indicate calibration in the tested regime. Nonuniform ranks can arise from a likelihood bug, insufficient chain convergence, discretization mismatch, or an incorrect Jacobian.
+
+\section{Posterior predictive workflow}
+For each posterior draw, run the forward model and store a small set of scientifically meaningful summaries. Compare distributions of summaries, not only pointwise curves. If a posterior predictive interval misses systematic features, add model discrepancy or revise the forward model; widening parameter priors alone may not solve the problem.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{lll}
+\toprule
+Check & Input & Failure indicated\\
+\midrule
+Prior predictive & prior draws & implausible scales\\
+Gaussian target & known posterior & sampler bug\\
+Trace/ESS & chain output & poor mixing\\
+SBC ranks & simulated truth & calibration error\\
+Posterior predictive & replicated data & model discrepancy\\
+\bottomrule
+\end{tabular}
+\caption{A staged Bayesian-inference verification workflow.}
+\end{table}
+
+\exercise{Transform a positive parameter to log coordinates and derive the Jacobian contribution.}
+\exercise{Compare marginal likelihood and predictive scoring on two nested models with different priors.}
+\exercise{Perform simulation-based calibration for a one-dimensional nonlinear observation model.}
+\exercise{Use posterior predictive summaries to distinguish wrong dynamics from underestimated observation noise.}
+\project{Prepare a complete Bayesian analysis of a damped oscillator, including prior predictive checks, sampler validation, convergence, posterior predictive checks, and a calibration experiment.}
+
+\section{Worked problem 1: exact Gaussian}
+Generate samples from a known multivariate Gaussian target with a correlated covariance. Compare random-walk Metropolis, a preconditioned proposal, and Hamiltonian Monte Carlo if available. Evaluate means, covariance, tail probabilities, autocorrelation, and effective sample size. This is the minimum sampler test before using a nonlinear physical forward model.
+
+\section{Worked problem 2: bounded parameter}
+Infer a positive rate from exponential observations under a log-normal and a uniform-on-a-bounded-interval prior. Transform to log coordinates and include the Jacobian. Compare posterior summaries in physical coordinates, not only transformed coordinates. The example demonstrates how prior support and parameterization affect inference near a boundary.
+
+\section{Worked problem 3: correlated data}
+Generate observations with an exponential covariance in time. Fit once using the correct covariance and once assuming independence. Compare posterior width, predictive residuals, and calibration under repeated datasets. A diagonal likelihood often produces overconfident inference even when the posterior mean looks reasonable.
+
+\section{Worked problem 4: multimodality}
+Use a periodic observation model or a phase parameter with two equivalent explanations. Run multiple chains from dispersed starts and inspect whether they move between modes. A single chain can appear converged within one mode. Report mode probabilities and use a sampler appropriate to the geometry.
+
+\section{Worked problem 5: posterior prediction}
+Fit a nonlinear oscillator and generate posterior predictive trajectories. Compare peak time, damping envelope, and spectral content with held-out observations. A parameter credible interval is not a prediction interval; the latter includes observation noise and forward-model variation.
+
+\section{Bayesian workflow audit}
+The analysis record should show prior predictive plots, simulated-recovery results, chain diagnostics, posterior summaries, predictive checks, and sensitivity to prior and likelihood choices. Store raw chains and sampler configuration. Do not retain only a thinned table of posterior means because it prevents later diagnostic checks.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{llll}
+\toprule
+Case & Known truth & Diagnostic & Main variation\\
+\midrule
+Gaussian & exact moments & ESS/covariance & proposal\\
+Positive rate & synthetic truth & Jacobian/prior & parameterization\\
+Correlated data & covariance & coverage & likelihood\\
+Multimodal & mode weights & between-chain motion & initialization\\
+Prediction & held-out data & coverage/features & forward model\\
+\bottomrule
+\end{tabular}
+\caption{A complete Bayesian-inference sequence.}
+\end{table}
+
+\exercise{Compare two proposal covariances on a correlated Gaussian and predict their effective sample sizes.}
+\exercise{Derive the transformed density for a positive parameter in log coordinates.}
+\exercise{Quantify overconfidence caused by treating correlated observations as independent.}
+\exercise{Design a multimodal sampler test that a trace plot alone would incorrectly pass.}
+\project{Write a Bayesian analysis report with five worked cases, raw-chain diagnostics, prior/likelihood sensitivity, posterior prediction, and simulation-based calibration.}
+
+\section{Interpreting the evidence}
+\paragraph{Gaussian target.} Compare empirical covariance with the analytic covariance, not just marginal histograms. A correlated proposal should increase effective sample size if its scale is tuned to the target. Acceptance rate alone is not a mixing diagnostic; a chain can accept often while moving only a small distance.
+
+\paragraph{Transformations.} If $z=\log m$ and the physical prior is specified for $m$, the transformed density includes the factor $m=e^z$. Omitting the Jacobian changes the prior and can be hard to detect when the likelihood is informative. Test the transformation by comparing numerical integration in both coordinates.
+
+\paragraph{Correlated data.} Use a Cholesky factor of the covariance to whiten residuals. Posterior predictive residuals should have the assumed correlation structure if the likelihood is correct. Treating correlated data as independent effectively counts information multiple times and generally produces intervals that are too narrow.
+
+\paragraph{Multimodality.} Run chains from dispersed initial conditions and use a sampler diagnostic that can detect between-mode failure. If modes are physically equivalent, report their combined predictive distribution; if they represent distinct mechanisms, report mode-specific probabilities and the sensitivity to prior mass.
+
+\paragraph{Predictive checks.} Choose summaries before looking at posterior predictive results when possible. Compare amplitude, phase, peak, spectrum, and residual correlation separately. A model can predict pointwise data but fail a derived feature that matters to the experiment.
+
+\paragraph{Calibration.} Simulation-based calibration tests the whole pipeline, including data generation and inference. Use enough replicated datasets to distinguish rank nonuniformity from Monte Carlo noise. If ranks fail, determine whether the issue is a sampler, likelihood, prior transform, or insufficient discretization.
+
+\paragraph{Extension.} Add an unknown noise scale and compare a conjugate or marginalized treatment with explicit sampling. Then fit two candidate forward models using predictive scoring. State how the model comparison depends on prior scale and on the future-data utility.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{lll}
+\toprule
+Claim & Required check & Common failure\\
+\midrule
+Sampler works & analytic target & poor mixing\\
+Transform correct & coordinate comparison & missing Jacobian\\
+Likelihood valid & whitened residuals & overconfidence\\
+Modes explored & dispersed chains & mode trapping\\
+Inference calibrated & SBC/coverage & rank bias\\
+\bottomrule
+\end{tabular}
+\caption{Bayesian solution and calibration diagnostics.}
+\end{table}
+
+\exercise{Verify a log-parameter transformation by numerical integration.}
+\exercise{Whiten correlated residuals and test their empirical covariance.}
+\exercise{Design a multimodal chain diagnostic that includes independent starts.}
+\exercise{Interpret a nonuniform simulation-based calibration rank histogram.}
+
+\section{Graduate review}
+Construct a Bayesian model with units, prior, likelihood, and transformations; validate it on synthetic data; assess chain mixing and effective sample size; and perform posterior predictive checks. Explain why a converged chain can still support a wrong scientific conclusion.
+
+\section{Design exercise}
+Plan an inference study before seeing target data. Specify prior predictive ranges, a synthetic recovery truth, the sampler and stopping rule, effective sample size required for each reported functional, and posterior predictive summaries. Include one prior sensitivity experiment and one likelihood misspecification experiment. The study is successful only if it can identify whether a failure comes from the model or the computation.
+
+\section{Chapter synthesis worksheet}
+Record the generative model, prior, likelihood normalization, transformations and Jacobians, sampler, warm-up, chain count, effective sample sizes, and predictive summaries. Run a prior predictive and synthetic-recovery experiment before fitting the target data. The final posterior is not evidence of correctness without these upstream checks.
+
+Summarize the decision-relevant posterior or predictive quantity, not only marginal parameter means. Include sensitivity to prior and likelihood choices and state whether the conclusion is robust to the numerical approximation used by the sampler.
+
+\section{Advanced extension: utility-based design}
+Use posterior predictive distributions to compare candidate experiments by expected utility. For example, define utility as reduction in uncertainty of a target parameter or probability of a correct threshold decision. Simulate observations under the current posterior, update approximately, and compare designs. The calculation makes explicit that the best sensor is determined by the future decision, not by a generic information score.
+
+Validate the design calculation on a low-dimensional model where the posterior update is analytic. Then test sensitivity to the prior and observation noise. This is a natural bridge between Bayesian inference, inverse problems, and research-project design.
+
+\section{Worked solution framework}
+Build a Bayesian analysis in layers. First verify the prior predictive distribution and its units. Then verify the likelihood on synthetic data with fixed parameters. Then verify the sampler on an analytic target. Finally run simulation-based calibration and posterior predictive checks. A failure at one layer should not be hidden by success at a later layer.
+
+When comparing chains, inspect rank-normalized diagnostics, effective sample size for every reported functional, and stability of tail probabilities. The mean can appear converged while a tail or nonlinear derived quantity remains poorly sampled. Save enough draws to support the claimed precision; more decimal places than effective samples justify are misleading.
+
+The posterior predictive distribution is often the most interpretable output. Show replicated observations, summary distributions, and residual structure. If the posterior predicts the measured mean but misses variability or phase, the forward model or likelihood is incomplete even if parameter intervals are narrow.
+
+\section{Extended study notes}
+Bayesian computation has three separable tasks: specifying a probability model, evaluating its density, and exploring the resulting distribution. A sampler diagnostic cannot detect a wrong likelihood, and a correct likelihood cannot rescue a chain that explores only one mode. Test these tasks in that order using prior predictive simulation, analytic targets, and synthetic recovery.
+
+Posterior summaries should match the decision. If the decision concerns a threshold, report posterior probability of exceeding it. If it concerns a future trajectory, report predictive intervals. If it concerns a parameter combination, transform samples and summarize that combination directly. Marginal means can describe no physically plausible state when the posterior is strongly curved.
+
+Prior sensitivity is especially important for weakly identified parameters and hierarchical variance components. Vary prior scale over a physically defensible range, not only an arbitrarily broad range. If the conclusion changes, report it as conditional and identify the measurement that would reduce the dependence.
+
+Store the full chain or a lossless compressed representation, including sampler state and adaptation information. A table of posterior means is not reproducible inference because it cannot support autocorrelation, rank, or posterior-predictive diagnostics later.
+
+\exercise{Derive the Gaussian posterior mean and precision for a linear model with Gaussian prior and noise.}
+\exercise{Run random-walk Metropolis at three proposal scales. Explain why both acceptance near one and acceptance near zero can indicate poor exploration.}
+\project{Infer the damping and frequency of a noisy oscillator. Compare a Laplace approximation with MCMC and identify which parameter combination is most correlated.}

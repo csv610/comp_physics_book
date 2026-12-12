@@ -1,0 +1,28 @@
+\chapter{The Three-Body Problem}
+\prerequisites{Newtonian mechanics, rotating coordinates, ODE integration, and Chapters 1, 2, and 5.}
+\learninggoals{You should be able to derive pairwise gravitational equations, transform to the rotating restricted problem, locate Lagrange points, and classify trajectories with conserved quantities.}
+\section{Equations}
+For masses $m_i$ and positions $r_i$, Newtonian gravity gives
+\[
+m_i\ddot r_i=G\sum_{j\ne i}m_i m_j
+\frac{r_j-r_i}{|r_j-r_i|^3},
+\qquad
+\ddot r_i=G\sum_{j\ne i}m_j
+\frac{r_j-r_i}{|r_j-r_i|^3}.
+\]
+The first form is the force equation; the second is the acceleration equation. The center of mass separates, but the general problem has no elementary closed form.
+The acceleration is obtained from the potential, so the pair force must be antisymmetric: the force on $i$ due to $j$ is the negative of that on $j$ due to $i$. Computing pair interactions once and updating both bodies preserves momentum to roundoff. Singular close approaches require either adaptive timesteps, regularization, or a collision model; softening changes the physical problem and must be stated.
+\section{Restricted dynamics}
+In the rotating frame of two primary bodies, the effective potential exposes the five Lagrange points. The triangular points provide a direct numerical test of stability and coordinate transformations.
+The rotating-frame equations contain Coriolis terms as well as the gradient of the effective potential. At an equilibrium, the velocity is zero in the rotating frame, but the inertial motion is generally an orbit. Linearize the full first-order system, not only the potential gradient, to obtain the characteristic multipliers that determine local stability.
+\section{Numerical practice}
+Use fixed-size C++23 vector types, symplectic leapfrog for long integrations, and an adaptive high-order method for close encounters. Track energy, angular momentum, and minimum separation.
+Choose units so that the dominant mass, length, and orbital period are order one. Center-of-mass drift is an inexpensive implementation test. For a trajectory near a separatrix, classify behavior only after checking that the classification is unchanged under timestep refinement and a longer integration window.
+\project{Map a family of restricted-three-body trajectories and classify escapes, captures, and bounded motion.}
+\section{Jacobi integral and close encounters}
+In the circular restricted problem, the Jacobi integral combines rotating-frame kinetic energy and effective potential and supplies a forbidden-region test. Derive it by taking the scalar product of the rotating equations with velocity. A close encounter produces a short dynamical timescale; adaptive integration should reduce the step based on separation, while regularization changes coordinates to remove the singularity. Initialize velocities consistently with the chosen frame.
+The listing is a direct three-body reference kernel, not a restricted-problem solver. Use it to validate pair-force symmetry before adding rotating coordinates and the Jacobi integral.
+\lstinputlisting{code/cpp23/three_body.cpp}
+\chaptersummary{Pairwise symmetry preserves momentum, while close encounters challenge time integration. The restricted problem adds rotating-frame and Coriolis terms; the Jacobi integral, Lagrange points, and minimum separation provide essential diagnostics.}
+\studentguide{orbital motion}{Gravity is simple to state but produces rich motion when several bodies interact. This makes it an ideal test of coordinates, invariants, and long-time integration.}{A beautiful orbit is not evidence of accuracy. Check energy, momentum, angular momentum, and minimum separation.}{Why does the same trajectory look different in inertial and rotating coordinates?}
+\chapterlaboratory{orbital mechanics}{positions, velocities, and masses}{symplectic integration}{energy and angular momentum}

@@ -1,0 +1,229 @@
+\chapter{Astrophysical N-Body Systems}\label{ch:nbody}
+\furtherreading{For collisionless dynamics and softening choices, see \cite{binney2008}.}
+\learninggoals{Choose an appropriate gravitational model, implement a reliable symplectic integrator, understand softening and tree errors, and connect particle trajectories to population-level observables.}
+\prerequisites{Newtonian mechanics, ordinary differential equations, and basic statistics.}
+\pitfalls{Comparing trajectories before force errors, treating softening as automatically harmless, and reporting energy drift without stating the timestep and units.}
+
+\section{Equations and units}
+For particles of mass $m_i$, $\ddot{\mathbf r}_i=-G\sum_{j\ne i}m_j(\mathbf r_i-\mathbf r_j)/(|\mathbf r_i-\mathbf r_j|^2+\varepsilon^2)^{3/2}$. Softening $\varepsilon$ removes the singularity and limits close-encounter force; it is a model choice, not merely a numerical patch. For collisionless systems choose $\varepsilon$ larger than the mean interparticle spacing but smaller than the structure being measured. Use code units, commonly $G=M=R=1$, and convert outputs only at the boundary of the analysis.
+
+The leapfrog kick--drift--kick method is
+\begin{align}
+ \mathbf v^{n+1/2}&=\mathbf v^n+\tfrac12\Delta t\,\mathbf a(\mathbf r^n),\\
+ \mathbf r^{n+1}&=\mathbf r^n+\Delta t\,\mathbf v^{n+1/2},\\
+ \mathbf v^{n+1}&=\mathbf v^{n+1/2}+\tfrac12\Delta t\,\mathbf a(\mathbf r^{n+1}).
+\end{align}
+It is time reversible for fixed $\Delta t$ and symplectic, so bounded energy oscillations are expected even when exact energy is not constant.
+
+\section{Direct sums and Barnes--Hut}
+Direct acceleration is $O(N^2)$ and should be the reference implementation. Barnes--Hut recursively subdivides space into cells, stores cell mass and center of mass, and accepts a cell for a target when $s/d<\theta$, where $s$ is cell size and $d$ is distance. Smaller $\theta$ improves accuracy and costs more. A monopole approximation is second order in the cell-to-target separation; quadrupoles help when force accuracy is demanding.
+
+Use structure-of-arrays storage for positions and velocities, avoid allocation during tree traversal, and rebuild the tree when particles have moved enough to invalidate its opening decisions. Parallelize independent target traversals, but treat reductions and summation order as sources of reproducibility variation.
+
+\section{Diagnostics and physical interpretation}
+Monitor total energy, linear and angular momentum, center-of-mass drift, and the virial ratio $2K/|U|$. A stationary self-gravitating equilibrium has virial ratio near one. Density profiles require binning choices and uncertainty bars; velocity dispersion should specify radial or tangential components. Two simulations with the same profile can have different relaxation because relaxation depends on $N$, softening, timestep, and force error.
+
+\diagnostic{Run a two-body circular orbit. Its period, eccentricity drift, and energy error isolate the time integrator. Then compare direct and tree forces on identical random particle positions before allowing trajectories to diverge.}
+\section{Worked example: the Kepler orbit}
+Set $G(M_1+M_2)=1$, place the reduced particle at $\mathbf r=(1,0)$, and choose $\mathbf v=(0,1)$ for a unit circular orbit. The exact period is $2\pi$. With kick--drift--kick, measure the period from successive crossings of $y=0$ with positive $x$ velocity, and record energy at every step. Halving $\Delta t$ should reduce the phase error approximately quadratically, while the energy error should remain bounded and oscillatory.
+
+For a many-body run, choose the timestep from the shortest resolved dynamical time, not the global crossing time alone. A useful adaptive criterion is $\Delta t_i=\eta\sqrt{\varepsilon/|\mathbf a_i|}$, but individual timesteps complicate synchronization and can break time symmetry. Begin with a shared fixed step for verification, then introduce adaptivity as a separately tested optimization.
+
+\section{From particles to observables}
+Estimate a spherical density profile by shell counts divided by shell volume, and use bootstrap resampling of particles to display sampling uncertainty. The virial ratio is meaningful only after removing bulk center-of-mass motion. For angular momentum, state the origin and whether the reported value is total or specific. These details make apparently contradictory simulation results comparable.
+
+\section{Hamiltonian structure}
+The Newtonian $N$-body Hamiltonian is
+\begin{equation}
+H(\mathbf r,\mathbf p)=\sum_i\frac{|\mathbf p_i|^2}{2m_i}
+-G\sum_{i<j}\frac{m_im_j}{|\mathbf r_i-\mathbf r_j|}.
+\end{equation}
+The exact flow preserves energy, momentum, angular momentum, and phase-space volume. Splitting $H=T+V$ produces exact drift and kick subflows; composing them symmetrically gives leapfrog. The method's long-time usefulness follows from backward-error analysis: it approximately conserves a nearby Hamiltonian, so energy errors remain bounded rather than growing like a generic nonsymplectic method.
+
+\subsection{Softening as a model}
+Plummer softening replaces $1/r$ with $(r^2+\varepsilon^2)^{-1/2}$. It reduces two-body scattering but changes the central potential and force bias. A convergence study should vary $\varepsilon$ at fixed $N$ and vary $N$ at fixed $\varepsilon$. The optimal value balances discreteness noise against softening bias and depends on the observable. Never compare two simulations with different softening and attribute all differences to physical parameters.
+
+\section{Tree construction}
+An octree or binary space partition stores a bounding box, particle range, total mass, center of mass, and optionally higher multipole moments. A leaf has a direct interaction list. During traversal, accept a node if the opening criterion is satisfied; otherwise descend. The geometric ratio $s/d$ is only a proxy for error when the mass distribution is pathological. Use an error test against direct forces to calibrate $\theta$ for the actual data.
+
+\section{Equilibria and relaxation}
+The virial theorem for a bound stationary system with inverse-square gravity is $2K+U=0$. A cold initial condition has $2K/|U|<1$ and collapses before revirializing. A hot system expands. Compare the measured virial ratio with a crossing-time scale, and do not interpret early transients as the final equilibrium profile.
+
+Two-body relaxation is a finite-$N$ effect. Roughly, many weak deflections accumulate over a time $t_{\rm relax}$ proportional to $N/\ln N$ crossing times. Softening modifies the Coulomb logarithm. If the intended object is collisionless, check that the simulated time is shorter than relaxation; if encounters are physical, resolve them instead of hiding them with large softening.
+
+\section{Worked numerical study}
+Start with the circular two-body test, then a three-body figure-eight orbit if a stringent trajectory test is desired, and finally a Plummer sphere sampled from an equilibrium distribution. Use direct summation for $N\le 10^4$ as a reference where feasible. For each tree opening angle report force error percentiles and runtime. For the many-body run report density, velocity dispersion, energy, virial ratio, and angular momentum at intervals measured in crossing times.
+
+\begin{lstlisting}[language=C++,caption={Kick--drift--kick particle step}]
+compute_acceleration(position, acceleration);
+for (int p = 0; p < n; ++p)
+    velocity[p] += 0.5 * dt * acceleration[p];
+for (int p = 0; p < n; ++p)
+    position[p] += dt * velocity[p];
+rebuild_tree_if_needed(position);
+compute_acceleration(position, acceleration);
+for (int p = 0; p < n; ++p)
+    velocity[p] += 0.5 * dt * acceleration[p];
+\end{lstlisting}
+
+\exercise{Derive the two-body reduced-mass problem and show how the circular velocity depends on separation.}
+\exercise{Compare leapfrog, RK4, and an adaptive solver on a long eccentric orbit. Which error diagnostic distinguishes phase drift from energy drift?}
+\exercise{Estimate the particle number needed to resolve a density profile with a specified fractional shell-count uncertainty.}
+\exercise{Construct a pathological particle distribution that challenges a monopole tree approximation and measure the error.}
+
+\section{Distribution functions and sampling}
+An equilibrium stellar system is described by a distribution function $f(\mathbf r,\mathbf v)$ satisfying Jeans' theorem: in a steady potential it may depend on isolating integrals of motion. Sampling positions from a density profile and assigning independent velocities does not generally produce equilibrium. The system can undergo violent relaxation before settling, which may be useful for a collapse experiment but is a contamination for an equilibrium test.
+
+For a spherical isotropic model, solve the Eddington inversion or use a known distribution function to sample velocities. Verify the sampled density and velocity moments before evolving. Histogram uncertainty is $O(N_{\rm bin}^{-1/2})$ and should be shown when comparing profiles.
+
+\section{Force accuracy and time integration}
+Force error and time-integration error interact. A small timestep cannot compensate for a biased tree force. First compare accelerations on a frozen snapshot, then run short trajectories with the same initial conditions. Use relative error in acceleration and error in potential energy as distinct diagnostics. For close encounters, monitor the minimum separation and adapt the timestep only after the fixed-step reference is understood.
+
+\section{Center-of-mass and frame choices}
+Subtract center-of-mass position and velocity before computing internal observables. In a periodic or externally forced system, the relevant frame may be a rotating or accelerating frame; state the transformation. A center-of-mass drift can be caused by asymmetric force approximation, unequal particle weights, or a boundary implementation. It should be tracked, not silently removed from every output.
+
+\section{Radial profiles and anisotropy}
+The velocity-anisotropy parameter is
+\begin{equation}
+\beta(r)=1-\frac{\sigma_\theta^2(r)+\sigma_\phi^2(r)}
+{2\sigma_r^2(r)}.
+\end{equation}
+It distinguishes radial from tangential support and can reveal changes hidden by the density profile. Estimate it from shells with enough particles and report the covariance between density and velocity estimates. Projection to mock observations introduces another layer of sampling and viewing-angle uncertainty.
+
+\section{Performance experiment}
+Measure direct and tree force cost separately from the leapfrog and analysis cost. Plot wall time per step and memory versus $N$. Repeat at fixed $\theta$ and at matched force-error percentile. A treecode that is faster at fixed $\theta$ may be less useful than one that is faster at fixed error. Include cold, uniform, and clustered distributions.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{lll}
+\toprule
+Test & Observable & Interpretation\\
+\midrule
+Two body & period/eccentricity & integrator\\
+Three body & phase error & long-time structure\\
+Equilibrium sphere & virial ratio & sampling/model\\
+Frozen snapshot & force percentiles & tree approximation\\
+Cold collapse & profile/relaxation & population dynamics\\
+\bottomrule
+\end{tabular}
+\caption{A staged N-body study.}
+\end{table}
+
+\exercise{Sample an equilibrium Plummer model and verify its density and velocity dispersion before evolution.}
+\exercise{Compare force error and trajectory error for two opening angles.}
+\exercise{Estimate the uncertainty of an anisotropy profile in shells with unequal particle counts.}
+\exercise{Measure center-of-mass drift for direct and tree forces and diagnose its source.}
+\project{Produce an N-body methods paper with a two-body integrator test, force-error calibration, equilibrium evolution, cold collapse, and performance scaling.}
+
+\section{Worked problem 1: circular orbit}
+Use two masses with separation $r_0$ and center-of-mass velocities chosen for a circular orbit. The exact period follows from Kepler's law. Measure period, eccentricity, angular momentum, and energy over many cycles. Repeat with leapfrog, RK4, and a variable-step method. The bounded energy oscillation of leapfrog should be distinguished from secular phase error.
+
+\section{Worked problem 2: eccentric encounter}
+Choose an eccentric two-body orbit with a known pericenter. Refine the timestep until pericenter distance and deflection converge. A timestep chosen from the initial acceleration can fail during the encounter. Compare shared fixed steps with an adaptive criterion and document whether time reversibility is retained.
+
+\section{Worked problem 3: tree-force calibration}
+Generate uniform, clustered, and filamentary particle clouds. Compute direct accelerations and tree accelerations for several opening angles. Report median, 95th-percentile, and maximum relative errors, plus the error in total potential energy. A single mean error can hide a small set of particles that dominate close-encounter observables.
+
+\section{Worked problem 4: equilibrium model}
+Sample a Plummer sphere or another analytic equilibrium. Measure density, radial velocity dispersion, anisotropy, virial ratio, and center-of-mass drift before evolution. Evolve for several crossing times and compare profiles. If the initial model is not sampled consistently, the resulting relaxation is an initialization artifact.
+
+\section{Worked problem 5: cold collapse}
+Start with particles at rest in a spherical distribution and follow collapse and revirialization. Record minimum radius, virial ratio, energy, and density profile at fixed fractions of the crossing time. Repeat $N$ and softening. Identify which features converge collisionlessly and which are affected by finite-$N$ relaxation.
+
+\section{Observational projections}
+Project the simulated system along several viewing directions. Compute surface density, line-of-sight velocity dispersion, and mock velocity histograms. Compare projected observables with intrinsic profiles. A model can have the correct spherical density but the wrong projected kinematics if anisotropy or substructure differs.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{llll}
+\toprule
+Case & Reference & Diagnostic & Main variation\\
+\midrule
+Circular & Kepler period & phase/energy & timestep\\
+Eccentric & pericenter & deflection & adaptivity\\
+Frozen cloud & direct force & error percentiles & opening angle\\
+Equilibrium & analytic profile & virial/dispersion & $N$\\
+Collapse & scaling/virialization & profile/relaxation & softening\\
+\bottomrule
+\end{tabular}
+\caption{A complete gravitational simulation sequence.}
+\end{table}
+
+\exercise{Derive initial velocities for a circular two-body orbit with unequal masses.}
+\exercise{Determine a timestep criterion from pericenter acceleration and compare it with a global step.}
+\exercise{Choose an opening angle by a 95th-percentile force-error target.}
+\exercise{Quantify the initialization transient of a sampled equilibrium.}
+\project{Write an N-body study containing five worked cases, force and time-step convergence, projected observables, and a collisionless-validity argument.}
+
+\section{Interpreting the evidence}
+\paragraph{Circular orbit.} The initial velocities must be defined in the center-of-mass frame. If the relative separation is $r$, the relative speed is $\sqrt{G(M_1+M_2)/r}$ for a circular orbit, and each body's speed is set by its mass ratio. A nonzero center-of-mass velocity does not alter internal dynamics but contaminates reported kinetic energy and angular momentum unless removed.
+
+\paragraph{Integrator comparison.} RK4 can have small short-time error but does not preserve the Hamiltonian structure. Leapfrog's energy oscillates around a nearby value; inspect phase and pericenter error separately. An adaptive method may achieve small local error while destroying time reversibility. The appropriate choice depends on whether short-time accuracy or long-time invariants are primary.
+
+\paragraph{Softening.} Softening suppresses close encounters but also lowers central force. Choose it relative to the spatial resolution and the observable scale. A convergence table should include at least two values of $N$ and three values of $\varepsilon$. If a density cusp changes under softening, that is a model-resolution result, not a plotting issue.
+
+\paragraph{Tree error.} A force error percentile is more useful than a single average. Examine the worst targets and correlate error with distance to the nearest cluster, local density, and tree depth. If the monopole approximation fails for a compact asymmetric cluster, quadrupole moments or a stricter opening criterion may be justified.
+
+\paragraph{Relaxation.} Estimate the crossing time from characteristic size and velocity, and compare the simulated duration with a relaxation estimate. If the intended system is collisionless but the profile evolves on a relaxation timescale, increase particle count or change softening. If encounters are physical, resolve and interpret them rather than suppressing them silently.
+
+\paragraph{Equilibrium.} A sampled equilibrium should have stable density and velocity moments before a tree approximation is introduced. Run the same initial condition with direct summation and a very small timestep. This separates sampling transients from force and integration errors.
+
+\paragraph{Observables.} Shell counts are Poisson-like only when particles are independent; correlations and adaptive bins alter uncertainty. Bootstrap particles for a descriptive interval, but use independent realizations to assess realization-to-realization variation. Projected profiles require viewing-angle uncertainty.
+
+\paragraph{Extension.} Add an external analytic potential and test whether energy changes at the expected work rate. Then introduce a rotating frame and compare angular-momentum-like Jacobi invariants. These cases connect isolated N-body mechanics to galactic applications.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{lll}
+\toprule
+Claim & Required control & Report\\
+\midrule
+Integrator accurate & Kepler orbit & phase/energy\\
+Tree accurate & direct force & percentiles\\
+Collisionless & relaxation estimate & timescales\\
+Equilibrium stable & direct reference & profile/virial\\
+Observable robust & bootstrap/realizations & intervals\\
+\bottomrule
+\end{tabular}
+\caption{Evidence for common N-body conclusions.}
+\end{table}
+
+\exercise{Derive the center-of-mass velocities for unequal masses.}
+\exercise{Explain why phase error can grow while energy remains bounded.}
+\exercise{Use force-error outliers to design an adaptive opening criterion.}
+\exercise{Estimate whether a proposed cluster run is collisionless over its output interval.}
+
+\section{Graduate review}
+Design an N-body experiment in which integrator, force approximation, softening, sampling, and relaxation errors are estimated independently. Explain why trajectory agreement is not the right long-time criterion for a chaotic population and specify which distributional observables should be compared instead.
+
+\section{Chapter synthesis worksheet}
+For each N-body output, record the frame, units, center definition, softening, timestep, force tolerance, particle number, and elapsed crossing times. State whether the intended interpretation is collisional, collisionless, equilibrium, or transient. Then match each observable to a sampling and resolution criterion.
+
+The final comparison should include a direct reference on small systems, a force-error distribution for the approximation, and a population-level observable. If trajectories diverge, explain whether the divergence is expected chaotic sensitivity or evidence of a biased force. This distinction is central to interpreting large simulations.
+
+\section{Advanced extension: external potentials}
+Add a fixed analytic potential to the particle Hamiltonian and compare the measured work with the change in energy. A time-independent external potential preserves total energy, while a time-dependent or rotating potential exchanges energy with the particles. This provides a controlled bridge between isolated N-body systems and galactic dynamics. Test the external acceleration separately before combining it with particle--particle forces.
+
+For a rotating potential, monitor the Jacobi-like invariant rather than inertial energy. State the frame transformation and verify the invariant on a single orbit. This exercise teaches that a diagnostic is tied to a model and coordinate choice; there is no universal “energy error” without specifying the Hamiltonian being integrated.
+
+\section{Worked solution framework}
+For any N-body claim, first write a reference problem whose answer is known or independently computable. The two-body orbit tests the integrator; a frozen cloud tests the force approximation; an equilibrium sphere tests sampling and population interpretation; and a collapse tests collective evolution. Do not use the collapse to debug the integrator because several effects change simultaneously.
+
+The minimum metadata for a trajectory includes masses, positions, velocities, unit scales, softening, timestep, force tolerance, tree rebuild rule, and output cadence. For a statistical profile it also includes bin edges, center definition, particle weights, and uncertainty method. Omitting these choices makes two apparently identical profiles impossible to compare.
+
+If a tree and direct run diverge after many crossing times, compare short-time force and observable errors first. Chaotic divergence is expected and does not by itself show that one method is wrong. A converged distribution, invariant, or ensemble statistic is usually the appropriate comparison for a population system.
+
+\section{Extended study notes}
+The most important distinction in an N-body experiment is between a physical population model and a numerical representation of that model. A particle may represent a star, a dark-matter macro-particle, or a quadrature point in a collisionless distribution. The same equations can therefore have different meanings under different choices of mass, softening, and output observable.
+
+For a direct reference, use a fixed particle ordering and compensated or pairwise summation when the force error is expected to be close to roundoff. Store the reference accelerations before any approximate tree traversal. When comparing trajectories, align the center of mass and account for the fact that small force differences eventually produce phase divergence even when short-time observables agree.
+
+The virial ratio should be computed after subtracting bulk translation and, for a rotating system, after stating whether rotational kinetic energy is part of the support. A system can have $2K/|U|\simeq1$ while still being out of equilibrium if its radial profile or velocity anisotropy is changing. Use several diagnostics together.
+
+For a cold collapse, output at equal fractions of the initial dynamical time, not equal numbers of steps. The collapse phase requires fine temporal resolution and the virialized phase may not. If adaptive stepping is introduced, compare the event times and energy budget with a fixed-step reference.
+
+Finally, report the validity regime: force approximation tolerance, softening scale, minimum resolved radius, particle number, relaxation time, timestep, and duration. These are part of the scientific result and should accompany every density or kinematic plot.
+
+\exercise{Show that leapfrog's local error is second order and explain why variable timesteps can destroy strict symplecticity.}
+\exercise{For a Plummer sphere, estimate the crossing time and relaxation time. Determine which one your proposed simulation resolves.}
+\project{Compare direct summation and Barnes--Hut for a cold collapse. Report force error distributions, wall time, virialization time, and sensitivity to $\theta$ and $\varepsilon$.}
